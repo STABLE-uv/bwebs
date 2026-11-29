@@ -117,3 +117,31 @@ example_populations <- example_populations[order(example_populations$sample_id,
 rownames(example_populations) <- NULL
 
 usethis::use_data(example_populations, overwrite = TRUE)
+
+# Composition of the nodes for the fluxes of elements -> data/example_composition.rda
+#
+# Illustrative values, one per group, of the order of those of freshwater
+# organisms and detritus, not measurements: energy (J per g) and carbon,
+# nitrogen and phosphorus (mg per g), per gram of wet mass (of the biomass
+# of example_populations for diatoms and detritus). Their carbon per kJ is
+# 20 to 25 mg, that of organic matter.
+group <- ifelse(example_taxa$role == "producer", "diatom",
+                ifelse(example_taxa$node_id == "cpom", "cpom",
+                       ifelse(example_taxa$node_id == "fpom", "fpom",
+                              ifelse(example_taxa$class == "Malacostraca", "crustacean",
+                                     ifelse(example_taxa$phylum == "Mollusca", "mollusc",
+                                            "insect")))))
+typical <- data.frame(
+  group = c("diatom", "cpom", "fpom", "insect", "crustacean", "mollusc"),
+  energy = c(2400, 4800, 2400, 4400, 3800, 1500),
+  carbon = c(50, 120, 60, 90, 80, 35),
+  nitrogen = c(6, 3, 4, 20, 17, 7),
+  phosphorus = c(0.8, 0.15, 0.4, 1.8, 2.5, 0.6),
+  stringsAsFactors = FALSE
+)
+example_composition <- data.frame(node_id = example_taxa$node_id,
+                                  typical[match(group, typical$group), -1],
+                                  stringsAsFactors = FALSE)
+rownames(example_composition) <- NULL
+
+usethis::use_data(example_composition, overwrite = TRUE)

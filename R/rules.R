@@ -39,11 +39,12 @@
 #'   `1` is the criterion of Gray et al. (2015) and of the reanalysis of
 #'   Amador et al. (2024).
 #' @param climb_predators If `FALSE`, predators (nodes for which more than
-#'   `predator_majority` of their prey are animals) do not climb as
-#'   resources, so that top predators without recorded predators in their
-#'   family do not inherit the predators of their whole order or class.
-#' @param predator_majority Proportion of animal prey above which a node is
-#'   treated as a predator (in (0, 1)).
+#'   `predator_majority` of their diet profile is animals, or of their prey
+#'   with `predator_from = "prey"`) do not climb as resources, so that top
+#'   predators without recorded predators in their family do not inherit the
+#'   predators of their whole order or class.
+#' @param predator_majority Proportion of animal prey (or of animals in the
+#'   diet profile) above which a node is treated as a predator (in (0, 1)).
 #' @param primary_registry `NULL` (default: every registry is used at every
 #'   level and for downward inheritance) or the name of the registry, in the
 #'   `registry` column of the registry table, that is used above
@@ -79,6 +80,32 @@
 #'   deterministic metaweb of [build_metaweb()] keeps only the inferred
 #'   links. `FALSE` gives those pairs probability 0, as in WebBuilder.
 #'
+#' @param predator_from Where the predators of `climb_predators` come from:
+#'   `"profile"` (default) takes the diet profile of its taxon
+#'   ([diet_profiles()]): a consumer whose share of animals in the profile is
+#'   above `predator_majority` is a predator, and the prey are counted only
+#'   for the consumers without a profile; `"prey"` (the default before 0.6.0)
+#'   counts the animal nodes among the prey that each node gets in the food
+#'   web, so that a consumer of algae and detritus that inherits the prey of
+#'   the predatory genera of its family is taken for a predator. The profiles
+#'   come from the registry given to [build_metaweb()] or, in
+#'   [validate_rule()], from the registry without the left-out system.
+#' @param profile_kappa With `predator_from = "profile"` or the profiles in
+#'   the probabilities (`profile_prior`), the strength of the shrinkage of the
+#'   profiles (`kappa` of [diet_profiles()]; default 2).
+#' @param manual_profiles With `predator_from = "profile"` or the profiles in
+#'   the probabilities, `NULL` (default) or profiles of the user that replace
+#'   those of the registry (`manual_profiles` of [diet_profiles()]).
+#' @param profile_prior Whether the probability of a link also depends on how
+#'   often the diet profile of the consumer ([diet_profiles()]) records the
+#'   type of its resource (animals, producers, macrophytes, microbes or
+#'   detritus; see [classify_resources()]): `"all"` (default) adds the term
+#'   of the profile to the links inferred by the rule and to the pairs of the
+#'   decay; `"links"` only to the inferred links; `"none"` (the default before
+#'   0.6.0) leaves the probabilities to the class of evidence and the decay.
+#'   [calibrate_links()] estimates its coefficients, and [sample_metawebs()],
+#'   [link_probabilities()], [score_rule()] and [score_metaweb()] apply them
+#'   (see Details).
 #' @return An object of class `bwebs_rule`: a named list with the arguments
 #'   above, validated.
 #'
@@ -116,6 +143,26 @@
 #' never 0 (see [calibrate_links()]). Cannibalism, the pairs removed by
 #' manual links and the diets of basal and `manual_diet` nodes stay at 0.
 #'
+#' Diet profiles in the link probabilities (`profile_prior`). For an
+#' inferred link (and, with `"all"`, a pair of the decay) whose consumer has
+#' the type of resource of its resource recorded in a proportion \eqn{f} of
+#' the studies of its profile (the frequencies `f_animal` to `f_detritus` of
+#' [diet_profiles()]), the logit of the probability gains \eqn{\beta (f -
+#' 1)}{beta (f - 1)}: nothing for a type recorded in every study and
+#' \eqn{-\beta}{-beta} for a type never recorded, with one coefficient
+#' \eqn{\beta}{beta} for the inferred links and one for the pairs of the
+#' decay, estimated by [calibrate_links()]. Consumers without a profile take
+#' the mixture of the profiles of the classes (`root` of [diet_profiles()]).
+#' The profiles come from the registry given to [build_metaweb()] or, in
+#' [validate_rule()], from the registry without the left-out system, with
+#' `profile_kappa` and `manual_profiles`. In the cross-validation of the 12
+#' webs of Gray et al. (2015) left out by system and on Tuesday Lake, the
+#' term of the inferred links lowered the Brier score with the registry of
+#' Gray and with Gray + GATEWAy; that of the pairs of the decay lowered it
+#' further with Gray + GATEWAy and on Tuesday Lake, but raised it in the
+#' cross-validation with Gray alone. A term in the logarithm of the
+#' frequency, which trusts the frequencies close to 0 more, scored worse.
+#'
 #' @references
 #' Gray C, Figueroa DH, Hudson LN, Ma A, Perkins D, Woodward G (2015).
 #' Joining the dots: an automated method for constructing food webs from
@@ -134,7 +181,9 @@ matching_rule <- function(base_level = "family", climb_max = "class", mode = "cl
                           downward_roles = "resource",
                           generic_groups = default_generic_groups(),
                           exceptions = default_exceptions(),
-                          manual_diet = character(0), max_iter = 5L, decay = TRUE) {
+                          manual_diet = character(0), max_iter = 5L, decay = TRUE,
+                          predator_from = "profile", profile_kappa = 2, manual_profiles = NULL,
+                          profile_prior = "all") {
   check_choice(base_level, match_levels)
   check_choice(climb_max, match_levels)
   check_choice(mode, c("climb", "fixed", "ladder"))
@@ -166,6 +215,13 @@ matching_rule <- function(base_level = "family", climb_max = "class", mode = "cl
   }
   check_number(max_iter, lower = 1)
   check_flag(decay)
+  check_choice(predator_from, c("prey", "profile"))
+  check_number(profile_kappa, lower = 0)
+  if (!is.null(manual_profiles)) {
+    check_manual_profiles(manual_profiles)
+    manual_profiles <- as_plain_data_frame(manual_profiles)
+  }
+  check_choice(profile_prior, profile_prior_choices)
   rule <- list(
     base_level = base_level, climb_max = climb_max, mode = mode,
     min_partners = as.integer(min_partners), climb_predators = climb_predators,
@@ -173,7 +229,9 @@ matching_rule <- function(base_level = "family", climb_max = "class", mode = "cl
     supplementary_max_level = supplementary_max_level,
     downward_ranks = downward_ranks, downward_roles = downward_roles,
     generic_groups = generic_groups, exceptions = exceptions,
-    manual_diet = manual_diet, max_iter = as.integer(max_iter), decay = decay
+    manual_diet = manual_diet, max_iter = as.integer(max_iter), decay = decay,
+    predator_from = predator_from, profile_kappa = profile_kappa,
+    manual_profiles = manual_profiles, profile_prior = profile_prior
   )
   structure(rule, class = "bwebs_rule")
 }
@@ -183,8 +241,17 @@ print.bwebs_rule <- function(x, ...) {
   cat("<bwebs_rule>\n")
   cat(sprintf("  mode: %s; start at %s, climb up to %s; min_partners = %d\n",
               x$mode, x$base_level, x$climb_max, x$min_partners))
-  cat(sprintf("  predators climb as resources: %s (predator if > %s animal prey)\n",
-              if (x$climb_predators) "yes" else "no", format(x$predator_majority)))
+  if (identical(x$predator_from, "profile")) {
+    cat(sprintf(paste0("  predators climb as resources: %s (predator if > %s animals in its diet ",
+                       "profile, kappa = %s%s; by its prey without a profile)\n"),
+                if (x$climb_predators) "yes" else "no", format(x$predator_majority),
+                format(x$profile_kappa),
+                if (is.null(x$manual_profiles)) "" else
+                  sprintf(", %d manual profiles", nrow(x$manual_profiles))))
+  } else {
+    cat(sprintf("  predators climb as resources: %s (predator if > %s animal prey)\n",
+                if (x$climb_predators) "yes" else "no", format(x$predator_majority)))
+  }
   if (is.null(x$primary_registry)) {
     cat("  registries: all, at every level\n")
   } else {
@@ -199,7 +266,25 @@ print.bwebs_rule <- function(x, ...) {
   cat(sprintf("  pairs not inferred: %s\n",
               if (isTRUE(x$decay)) "probability from the taxonomic distance decay" else
                 "probability 0"))
+  if (profile_prior_of(x) != "none") {
+    cat(sprintf(paste0("  probabilities of the %s: also by the frequency of the type of resource ",
+                       "in the diet profile of the consumer (kappa = %s%s)\n"),
+                if (profile_prior_of(x) == "links") "inferred links" else
+                  "inferred links and of the pairs of the decay",
+                format(x$profile_kappa),
+                if (is.null(x$manual_profiles)) "" else
+                  sprintf(", %d manual profiles", nrow(x$manual_profiles))))
+  }
   invisible(x)
+}
+
+# Where the diet profiles enter the link probabilities (profile_prior of
+# matching_rule()).
+profile_prior_choices <- c("none", "links", "all")
+
+# The profile_prior of a rule ("none" for the rules before 0.6.0).
+profile_prior_of <- function(rule) {
+  if (is.null(rule$profile_prior)) "none" else rule$profile_prior
 }
 
 # Levels of the matching ladder, from the finest to the coarsest.

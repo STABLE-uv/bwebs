@@ -4,12 +4,38 @@
 # for a predation pair (an animal resource) whose two nodes have a mass, the
 # logit of its probability is shifted by w * g(x), with x = log10(M_consumer /
 # M_resource), g(x) = b2 * (x - x_opt)^2 <= 0 the within-consumer effect of
-# size_model (0 at the optimum ratio x_opt) and w the weight of the links
-# inferred by the rule or of the pairs of the taxonomic decay.
+# size_model (0 at the optimum ratio x_opt; with curves by kind of predator,
+# those of the kind of the consumer) and w the weight of the links inferred
+# by the rule or of the pairs of the taxonomic decay: fixed in the size
+# model (added to the models of the calibration without the size term), or
+# estimated by calibrate_links() from the masses of the validation webs
+# (with the models fitted with it, centred); `size_weights` chooses.
 
-# Effect of the mass ratio (log10) on the logit of a link, <= 0.
-size_effect <- function(model, x) {
-  g <- model$coefficients[["x2"]] * (x - model$optimum)^2
+# Kinds of predator of the curves by kind.
+predator_kinds <- c("invertebrate", "vertebrate")
+
+# Kind of predator of the nodes (vertebrate: fish, amphibians, reptiles,
+# birds and mammals, by class as the metabolic types of calc_fluxes();
+# invertebrate otherwise), named by node_id.
+predator_kind <- function(nodes) {
+  met <- default_node_types(nodes)$metabolic
+  out <- ifelse(!is.na(met) & met %in% c("fish", "ectotherm_vertebrate", "endotherm"),
+                "vertebrate", "invertebrate")
+  stats::setNames(out, nodes$node_id)
+}
+
+# Effect of the mass ratio (log10) on the logit of a link, <= 0; with curves
+# by kind of predator in the model and the kinds of the consumers (`kind`),
+# the curve of each kind (the general one for other kinds).
+size_effect <- function(model, x, kind = NULL) {
+  b2 <- model$coefficients[["x2"]]
+  opt <- model$optimum
+  if (!is.null(model$kinds) && !is.null(kind)) {
+    k <- match(kind, model$kinds$kind)
+    b2 <- ifelse(is.na(k), b2, model$kinds$x2[k])
+    opt <- ifelse(is.na(k), opt, model$kinds$optimum[k])
+  }
+  g <- b2 * (x - opt)^2
   g[is.na(g)] <- 0
   g
 }
@@ -44,45 +70,143 @@ check_masses <- function(masses, node_ids, n_draws = 1L) {
   out
 }
 
-check_size_model <- function(size_model) {
+check_size_model <- function(size_model, call = sys.call(-1)) {
   if (is.null(size_model)) size_model <- bwebs::size_model
   if (!inherits(size_model, "bwebs_size_model")) {
-    abort_input("`size_model` must be a size model such as `size_model`.")
+    abort_input("`size_model` must be a size model such as `size_model`.", call = call)
   }
   w <- size_model$weights
   if (!is.numeric(w) || !all(c("rule", "decay") %in% names(w)) ||
       any(!is.finite(w[c("rule", "decay")])) || any(w[c("rule", "decay")] < 0)) {
-    abort_input("The weights of `size_model` must be two numbers >= 0 named rule and decay.")
+    abort_input("The weights of `size_model` must be two numbers >= 0 named rule and decay.",
+                call = call)
+  }
+  k <- size_model$kinds
+  if (!is.null(k) && (!is.data.frame(k) || !all(c("kind", "x2", "optimum") %in% names(k)) ||
+                      !all(k$kind %in% predator_kinds) || anyDuplicated(k$kind) ||
+                      any(!is.finite(k$x2)) || any(k$x2 > 0) || any(!is.finite(k$optimum)))) {
+    abort_input(paste("The curves by kind of predator of `size_model` (`kinds`) must be a data",
+                      "frame with columns kind (\"invertebrate\", \"vertebrate\"), x2 (<= 0) and",
+                      "optimum."), call = call)
   }
   size_model
 }
 
 # Predation pairs (animal resources) among the pairs (resource, consumer),
-# with the rows of their nodes in `log_masses` (from check_masses()).
-size_index <- function(resource, consumer, animal, log_masses) {
+# with the rows of their nodes in `log_masses` (from check_masses()) and,
+# with `kind` (the kind of predator of the nodes, named by node_id), the kind
+# of their consumers.
+size_index <- function(resource, consumer, animal, log_masses, kind = NULL) {
   pred <- which(resource %in% animal)
   list(pred = pred, ci = match(consumer[pred], rownames(log_masses)),
-       ri = match(resource[pred], rownames(log_masses)), n = length(resource))
+       ri = match(resource[pred], rownames(log_masses)), n = length(resource),
+       kind = if (!is.null(kind)) unname(kind[consumer[pred]]))
+}
+
+# Effect g(x) of the size term on the pairs of `index` in draw d, minus
+# `centre` (the mean effect of the predation pairs of the validation webs,
+# for weights estimated by the calibration): 0 for pairs that are not
+# predation or without masses, before its weight.
+size_covariate <- function(model, index, log_masses, d, centre = 0) {
+  out <- numeric(index$n)
+  if (!length(index$pred)) return(out)
+  x <- log_masses[index$ci, d] - log_masses[index$ri, d]
+  ok <- !is.na(x)
+  out[index$pred[ok]] <- size_effect(model, x[ok], index$kind[ok]) - centre
+  out
 }
 
 # Shift of the logit of the pairs of `index` by the size term in draw d (0
 # for pairs that are not predation or without masses).
-size_shift <- function(model, weight, index, log_masses, d) {
-  out <- numeric(index$n)
-  if (!length(index$pred) || weight == 0) return(out)
-  x <- log_masses[index$ci, d] - log_masses[index$ri, d]
-  out[index$pred] <- weight * size_effect(model, x)
-  out
+size_shift <- function(model, weight, index, log_masses, d, centre = 0) {
+  if (!length(index$pred) || weight == 0) return(numeric(index$n))
+  weight * size_covariate(model, index, log_masses, d, centre)
 }
 
 # Probabilities `q` of the pairs (resource, consumer) with the logit shifted
 # by the size term (one set of masses, the first column of `log_masses`);
 # probabilities 0 and 1 are kept.
-size_shift_probability <- function(q, resource, consumer, weight, model, log_masses, animal) {
-  s <- size_shift(model, weight, size_index(resource, consumer, animal, log_masses), log_masses, 1L)
+size_shift_probability <- function(q, resource, consumer, weight, model, log_masses, animal,
+                                   kind = NULL) {
+  s <- size_shift(model, weight, size_index(resource, consumer, animal, log_masses, kind),
+                  log_masses, 1L)
   out <- stats::plogis(stats::qlogis(pmin(pmax(q, 1e-12), 1 - 1e-12)) + s)
   out[q %in% c(0, 1)] <- q[q %in% c(0, 1)]
   out
+}
+
+# Probabilities `q` of rows of counts (of the classes or of the decay) with
+# their logit shifted by the size term of fixed weight `weight` at their mass
+# ratios `x` (log10; NA for the rows that are not predation or have no
+# masses: no shift) and the kinds of predator of their consumers (`kind`);
+# NA, 0 and 1 are kept.
+size_shift_rows <- function(q, x, kind, weight, model) {
+  s <- weight * size_effect(model, x, kind)
+  out <- stats::plogis(stats::qlogis(pmin(pmax(q, 1e-12), 1 - 1e-12)) + s)
+  keep <- is.na(q) | q %in% c(0, 1)
+  out[keep] <- q[keep]
+  out
+}
+
+# Label of the weight of the size term of draws or scores (their settings):
+# the fixed weight of the size model, or "estimated" by the calibration.
+size_weight_label <- function(settings, which) {
+  w <- settings$size_weights[[which]]
+  if (is.null(w)) w <- settings$size_model$weights[[which]]
+  if (is.character(w)) "estimated by the calibration" else sprintf("%.2g", w)
+}
+
+# Body masses of the taxa of validation webs (`masses` of validate_rule()): a
+# data frame with columns taxon and mass (g) and, optionally, study_id (the
+# rows without one apply to every web), or a vector of masses named by taxon.
+# Returns a data frame study_id (NA for every web), taxon, mass.
+check_validation_masses <- function(masses, call = sys.call(-1)) {
+  if (is.null(masses)) return(NULL)
+  if (is.numeric(masses) && is.null(dim(masses))) {
+    if (is.null(names(masses)) || anyNA(names(masses))) {
+      abort_input("A vector of `masses` must be named by taxon.", call = call)
+    }
+    masses <- data.frame(taxon = names(masses), mass = unname(masses), stringsAsFactors = FALSE)
+  }
+  check_data_frame(masses, arg = "masses", call = call)
+  check_columns(masses, c("taxon", "mass"), arg = "masses", call = call)
+  out <- data.frame(
+    study_id = if ("study_id" %in% names(masses)) as.character(masses$study_id) else NA_character_,
+    taxon = as.character(masses$taxon), mass = as.numeric(masses$mass), stringsAsFactors = FALSE
+  )
+  out <- out[!is.na(out$taxon) & !is.na(out$mass), , drop = FALSE]
+  if (any(!is.finite(out$mass) | out$mass <= 0)) {
+    abort_input("The masses of `masses` must be positive numbers (g).", call = call)
+  }
+  if (anyDuplicated(out[c("study_id", "taxon")])) {
+    abort_input("`masses` has a taxon more than once for the same web (study_id).", call = call)
+  }
+  if (!nrow(out)) abort_input("`masses` has no mass.", call = call)
+  out
+}
+
+# Log10 masses of the nodes of validation web `study` (nodes with `taxon`):
+# the masses of that web first, then those without a study_id; NA without
+# one.
+validation_log_masses <- function(masses, study, nodes) {
+  own <- masses[!is.na(masses$study_id) & masses$study_id == study, , drop = FALSE]
+  any_web <- masses[is.na(masses$study_id), , drop = FALSE]
+  m <- own$mass[match(nodes$taxon, own$taxon)]
+  miss <- is.na(m)
+  m[miss] <- any_web$mass[match(nodes$taxon[miss], any_web$taxon)]
+  stats::setNames(log10(m), nodes$node_id)
+}
+
+# Mass ratio of the pairs (resource, consumer) of a validation web for the
+# size term: log10(M_consumer / M_resource) rounded to `digits` decimals for
+# the predation pairs (animal resources) whose two nodes have a mass, NA
+# otherwise, and the kind of predator of their consumers (NA without a
+# ratio).
+pair_mass_ratio <- function(resource, consumer, animal, log_masses, kind, digits = 1L) {
+  x <- ifelse(resource %in% animal, unname(log_masses[consumer]) - unname(log_masses[resource]),
+              NA_real_)
+  x <- round(x, digits)
+  list(log_mass_ratio = x, predator = ifelse(is.na(x), NA_character_, unname(kind[consumer])))
 }
 
 # Within-consumer logistic regression of the links of each predator with the
@@ -166,6 +290,12 @@ print.bwebs_size_model <- function(x, ...) {
   cat(sprintf("  logit shift: %.3f * (log10(M_consumer / M_resource) - %.2f)^2\n",
               x$coefficients[["x2"]], x$optimum))
   cat(sprintf("  optimum: consumer %.0f times heavier than its prey\n", 10^x$optimum))
+  if (!is.null(x$kinds)) {
+    for (k in seq_len(nrow(x$kinds))) {
+      cat(sprintf("  %s predators: %.3f * (x - %.2f)^2, optimum %.0f times heavier\n",
+                  x$kinds$kind[k], x$kinds$x2[k], x$kinds$optimum[k], 10^x$kinds$optimum[k]))
+    }
+  }
   cat(sprintf("  weights: links inferred by the rule %.2f; pairs of the decay %.2f\n",
               x$weights[["rule"]], x$weights[["decay"]]))
   n_webs <- if ("webs" %in% names(x$data)) sum(x$data$webs) else nrow(x$data)

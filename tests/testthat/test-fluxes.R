@@ -1,47 +1,3 @@
-# A web whose fluxes can be computed by hand: an alga and detritus eaten by a
-# grazer (an insect), which is eaten by a fish.
-flux_web <- function() {
-  ids <- c("alga", "det", "graz", "fish")
-  nodes <- data.frame(node_id = ids, taxon = ids,
-                      role = c("producer", "detritus", "consumer", "consumer"),
-                      class = c("Bacillariophyceae", NA, "Insecta", "Actinopterygii"),
-                      phylum = c("Ochrophyta", NA, "Arthropoda", "Chordata"),
-                      stringsAsFactors = FALSE)
-  A <- matrix(0L, 4, 4, dimnames = list(ids, ids))
-  A["alga", "graz"] <- A["det", "graz"] <- A["graz", "fish"] <- 1L
-  structure(list(nodes = nodes, adjacency = A, settings = list()), class = "bwebs_metaweb")
-}
-
-flux_populations <- function() {
-  data.frame(sample_id = "s1", node_id = c("alga", "det", "graz", "fish"),
-             biomass = c(2, 6, 0.5, 1), mass = c(NA, NA, 1e-3, 1), stringsAsFactors = FALSE)
-}
-
-# Draws of the web of flux_web(): draw 1 with every link, draw 2 without the
-# link grazer -> fish.
-flux_draws <- function() {
-  mw <- flux_web()
-  links <- data.frame(resource = c("alga", "det", "graz"), consumer = c("graz", "graz", "fish"),
-                      stringsAsFactors = FALSE)
-  z <- cbind(c(TRUE, TRUE, TRUE), c(TRUE, TRUE, FALSE))
-  structure(list(links = links, z = z, background = NULL, nodes = mw$nodes,
-                 settings = list(n_draws = 2L, system = "random", parameter_uncertainty = TRUE)),
-            class = "bwebs_draws")
-}
-
-# Fluxes of flux_web() by hand, at temperature `t` (degrees C), with the
-# activation energy `e` (that of the default parameters).
-hand_fluxes <- function(t = 20, equal = FALSE, e = 0.63) {
-  kT <- 8.617333262e-5 * (t + 273.15)
-  l_graz <- exp(17.17 - 0.29 * log(1e-3) - e / kT) * 0.5
-  l_fish <- exp(18.47 - 0.29 * log(1) - e / kT) * 1
-  w_alga <- if (equal) 0.5 else 2 / 8
-  f_fish <- l_fish / 0.906
-  f_graz <- (l_graz + f_fish) / (w_alga * 0.77 + (1 - w_alga) * 0.158)
-  list(total = f_graz + f_fish, herbivory = w_alga * f_graz, detritivory = (1 - w_alga) * f_graz,
-       carnivory = f_fish, metabolism = l_graz + l_fish, l_graz = l_graz, f_graz = f_graz)
-}
-
 test_that("flux_parameters() gives the published sets and replaces values", {
   p <- flux_parameters()
   expect_s3_class(p, "bwebs_flux_parameters")
@@ -391,8 +347,288 @@ test_that("the internal engine and fluxweb give the same fluxes", {
   expect_equal(a$links$flux, b$links$flux)
 })
 
+# Composition of the nodes of flux_web(): energy (J per g) and contents (mg
+# per g).
+flux_composition <- function() {
+  data.frame(node_id = c("alga", "det", "graz", "fish"), energy = c(2400, 4800, 4400, 5500),
+             carbon = c(50, 120, 90, 110), nitrogen = c(7, 3, 20, 25),
+             phosphorus = c(0.8, 0.15, 2, 7.5), stringsAsFactors = FALSE)
+}
+
+# Fluxes of an element by hand from the energy fluxes of a link table:
+# content per joule of the resource, times the seconds of a day.
+hand_elements <- function(fl, comp, el, eff = c(alga = 0.77, det = 0.158, graz = 0.906,
+                                                 fish = 0.906)) {
+  ids <- comp$node_id
+  Fm <- matrix(0, length(ids), length(ids), dimnames = list(ids, ids))
+  Fm[cbind(fl$links$resource, fl$links$consumer)] <- fl$links$flux
+  q <- comp[[el]] / comp$energy
+  FX <- Fm * q * 86400
+  assim <- colSums(FX * eff[ids])
+  list(FX = FX, intake = colSums(FX), assim = assim, taken = rowSums(FX),
+       mineral = assim - rowSums(FX))
+}
+
+test_that("element efficiencies are those of energy unless replaced", {
+  p <- flux_parameters()
+  ee <- p$element_efficiencies
+  expect_identical(nrow(ee), 9L)
+  expect_true(all(ee$source == "as energy"))
+  expect_equal(ee$efficiency[ee$element == "nitrogen"], c(0.906, 0.77, 0.158))
+  q <- flux_parameters(efficiencies = c(detritus = 0.2),
+                       element_efficiencies = data.frame(element = "phosphorus",
+                                                         resource_type = "producer",
+                                                         efficiency = 0.5))
+  qe <- q$element_efficiencies
+  # the energy efficiencies that replace those of the set apply to the elements
+  expect_equal(qe$efficiency[qe$resource_type == "detritus"], rep(0.2, 3))
+  expect_equal(qe$efficiency[qe$element == "phosphorus" & qe$resource_type == "producer"], 0.5)
+  expect_identical(qe$source[qe$element == "phosphorus" & qe$resource_type == "producer"], "user")
+  expect_error(flux_parameters(element_efficiencies = data.frame(element = "sulphur",
+                                                                 resource_type = "animal",
+                                                                 efficiency = 0.5)),
+               class = "bwebs_error_input")
+  expect_error(flux_parameters(element_efficiencies = data.frame(element = "carbon",
+                                                                 resource_type = "animal",
+                                                                 efficiency = 1.2)),
+               class = "bwebs_error_input")
+  expect_error(flux_parameters(element_efficiencies = data.frame(element = c("carbon", "carbon"),
+                                                                 resource_type = "animal",
+                                                                 efficiency = 0.5)),
+               class = "bwebs_error_input")
+})
+
+test_that("calc_fluxes() converts the energy fluxes into fluxes of elements", {
+  comp <- flux_composition()
+  fl <- calc_fluxes(flux_web(), flux_populations(), temperature = 20, engine = "internal",
+                    composition = comp, node_fluxes = TRUE, link_fluxes = TRUE)
+  v <- fl$values
+  expect_identical(fl$settings$elements, c("carbon", "nitrogen", "phosphorus"))
+  expect_false(fl$settings$composition_draws)
+  # the energy fluxes do not change
+  plain <- calc_fluxes(flux_web(), flux_populations(), temperature = 20, engine = "internal")
+  expect_equal(v[names(plain$values)], plain$values)
+  for (el in c("carbon", "nitrogen", "phosphorus")) {
+    h <- hand_elements(fl, comp, el)
+    col <- function(n) v[[paste0(n, "_", el)]]
+    expect_equal(col("total_flux"), sum(h$FX))
+    expect_equal(col("herbivory"), h$taken[["alga"]])
+    expect_equal(col("detritivory"), h$taken[["det"]])
+    expect_equal(col("carnivory"), h$taken[["graz"]])
+    expect_equal(col("egestion"), sum(h$intake - h$assim))
+    expect_equal(col("mineralization"), sum(h$mineral[c("graz", "fish")]))
+    # balance: what is ingested is egested, mineralized or eaten by consumers
+    expect_equal(col("total_flux"), col("egestion") + col("mineralization") + col("carnivory"))
+    nd <- fl$nodes
+    expect_equal(nd[[paste0("mineralization_", el)]],
+                 c(NA, NA, h$mineral[["graz"]], h$mineral[["fish"]]))
+    expect_equal(nd[[paste0("intake_", el)]], unname(h$intake))
+    expect_equal(fl$links[[paste0("flux_", el)]], h$FX[cbind(fl$links$resource, fl$links$consumer)])
+  }
+  # the grazer eats algae and detritus poorer in nitrogen and phosphorus than
+  # the fish takes from it: a deficit; carbon is balanced
+  expect_identical(v$n_deficit_carbon, 0L)
+  expect_identical(v$n_deficit_nitrogen, 1L)
+  h <- hand_elements(fl, comp, "nitrogen")
+  expect_equal(v$deficit_nitrogen, -h$mineral[["graz"]])
+  # a top consumer mineralizes all it assimilates
+  hc <- hand_elements(fl, comp, "carbon")
+  expect_equal(fl$nodes$mineralization_carbon[4], hc$assim[["fish"]])
+  expect_identical(fl$node_types$efficiency_nitrogen, c(0.77, 0.158, 0.906, 0.906))
+})
+
+test_that("the element efficiencies change the assimilation of each element", {
+  comp <- flux_composition()
+  p <- flux_parameters(element_efficiencies = data.frame(element = "nitrogen",
+                                                         resource_type = "detritus",
+                                                         efficiency = 0.6))
+  fl <- calc_fluxes(flux_web(), flux_populations(), temperature = 20, engine = "internal",
+                    parameters = p, composition = comp, node_fluxes = TRUE, link_fluxes = TRUE)
+  h <- hand_elements(fl, comp, "nitrogen", eff = c(alga = 0.77, det = 0.6, graz = 0.906,
+                                                    fish = 0.906))
+  expect_equal(fl$nodes$mineralization_nitrogen[3], h$mineral[["graz"]])
+  expect_gt(h$mineral[["graz"]], 0)
+  expect_identical(fl$values$n_deficit_nitrogen, 0L)
+  # carbon keeps the efficiencies of energy
+  hc <- hand_elements(fl, comp, "carbon")
+  expect_equal(fl$values$mineralization_carbon, sum(hc$mineral[c("graz", "fish")]))
+})
+
+test_that("the composition can differ by sample and later tables replace earlier ones", {
+  pops <- rbind(flux_populations(), transform(flux_populations(), sample_id = "s2"))
+  comp <- flux_composition()
+  # sample s2 has algae richer in nitrogen
+  s2 <- data.frame(sample_id = "s2", node_id = "alga", nitrogen = 14)
+  fl <- calc_fluxes(flux_web(), pops, temperature = 20, engine = "internal",
+                    composition = list(comp, s2), link_fluxes = TRUE)
+  v <- fl$values
+  expect_equal(v$herbivory_nitrogen[2], 2 * v$herbivory_nitrogen[1])
+  expect_equal(v$herbivory_carbon[2], v$herbivory_carbon[1])
+  # only the elements given: carbon alone
+  fc <- calc_fluxes(flux_web(), flux_populations(), temperature = 20, engine = "internal",
+                    composition = comp[c("node_id", "energy", "carbon")])
+  expect_identical(fc$settings$elements, "carbon")
+  expect_false(any(grepl("nitrogen", names(fc$values))))
+})
+
+test_that("nodes without composition give NA in that element, with a warning", {
+  comp <- flux_composition()
+  comp$phosphorus[comp$node_id == "alga"] <- NA
+  expect_warning(
+    fl <- calc_fluxes(flux_web(), flux_populations(), temperature = 20, engine = "internal",
+                      composition = comp, node_fluxes = TRUE, link_fluxes = TRUE),
+    "phosphorus.*alga", class = "bwebs_warning_composition"
+  )
+  v <- fl$values
+  expect_true(is.na(v$total_flux_phosphorus))
+  expect_true(is.na(v$n_deficit_phosphorus))
+  expect_false(is.na(v$total_flux_nitrogen))
+  expect_true(all(is.na(fl$nodes$intake_phosphorus)))
+  expect_true(all(is.na(fl$links$flux_phosphorus)))
+  # a node missing from the composition: NA in every element
+  w <- capture_warnings(z <- calc_fluxes(flux_web(), flux_populations(), temperature = 20,
+                                         engine = "internal",
+                                         composition = flux_composition()[-2, ]))
+  expect_length(w, 3L)
+  expect_true(all(grepl("det", w)))
+  expect_true(is.na(z$values$total_flux_carbon))
+})
+
+test_that("unsolved webs give NA and webs without links give zero element fluxes", {
+  comp <- flux_composition()
+  local_mocked_bindings(flux_matrix_internal = function(...) NULL)
+  fl <- calc_fluxes(flux_web(), flux_populations(), temperature = 20, engine = "internal",
+                    composition = comp, node_fluxes = TRUE)
+  expect_identical(fl$values$status, "unsolved")
+  expect_true(is.na(fl$values$total_flux_carbon))
+  expect_true(all(is.na(fl$nodes$intake_carbon[fl$nodes$node_id %in% c("graz", "fish")])))
+})
+
+test_that("webs without links have element fluxes of zero", {
+  pops <- flux_populations()
+  pops$biomass[3] <- 0
+  pops$mass[3] <- NA
+  fl <- calc_fluxes(flux_web(), pops, temperature = 20, engine = "internal",
+                    composition = flux_composition())
+  expect_identical(fl$values$status, "no_links")
+  expect_identical(fl$values$total_flux_nitrogen, 0)
+  expect_identical(fl$values$n_deficit_nitrogen, 0L)
+})
+
+test_that("a composition with draws gives the composition of each realization", {
+  dr <- flux_draws()
+  comp <- flux_composition()
+  cd <- rbind(cbind(draw = 1L, comp), cbind(draw = 2L, transform(comp, carbon = carbon * 2)))
+  fl <- calc_fluxes(dr, flux_populations(), temperature = 20, engine = "internal",
+                    composition = cd)
+  plain <- calc_fluxes(dr, flux_populations(), temperature = 20, engine = "internal",
+                       composition = comp)
+  v <- fl$values
+  expect_true(fl$settings$composition_draws)
+  expect_equal(v$total_flux_carbon[1], plain$values$total_flux_carbon[1])
+  expect_equal(v$total_flux_carbon[2], 2 * plain$values$total_flux_carbon[2])
+  expect_equal(v$total_flux_nitrogen, plain$values$total_flux_nitrogen)
+  s <- summarize_indicators(fl, indicators = c("total_flux", "total_flux_carbon"))
+  expect_identical(s$uncertainty, c("link_inference+between_system+parameter",
+                                    "link_inference+between_system+parameter+composition"))
+  expect_error(calc_fluxes(dr, flux_populations(), temperature = 20, engine = "internal",
+                           composition = cd[cd$draw == 1, ]),
+               "1 draws", class = "bwebs_error_input")
+  expect_error(calc_fluxes(flux_web(), flux_populations(), temperature = 20,
+                           engine = "internal", composition = cd),
+               "one web per sample", class = "bwebs_error_input")
+})
+
+test_that("the composition is checked", {
+  run <- function(comp) {
+    calc_fluxes(flux_web(), flux_populations(), temperature = 20, engine = "internal",
+                composition = comp)
+  }
+  comp <- flux_composition()
+  expect_error(run(comp[c("node_id", "carbon")]), "energy", class = "bwebs_error_input")
+  expect_error(run(comp[c("node_id", "energy")]), "no element", class = "bwebs_error_input")
+  expect_error(run(comp[c("energy", "carbon")]), "node_id", class = "bwebs_error_input")
+  expect_error(run(transform(comp, energy = energy * 1000)), "J per g",
+               class = "bwebs_error_input")
+  expect_error(run(transform(comp, carbon = carbon * 1000)), "mg per g",
+               class = "bwebs_error_input")
+  expect_error(run(transform(comp, energy = -energy)), class = "bwebs_error_input")
+  bad <- comp
+  bad$node_id[1] <- "nope"
+  expect_error(run(bad), "not in the metaweb", class = "bwebs_error_input")
+  expect_error(run(rbind(comp, comp)), "one row per combination", class = "bwebs_error_input")
+  expect_error(run(list(comp, "a")), class = "bwebs_error_input")
+  # contents per g of dry mass are fine if the energy is too; contents in g
+  # per g (or energy in kJ) are caught by the carbon per kJ
+  expect_warning(run(transform(comp, carbon = carbon / 1000)), "carbon per kJ",
+                 class = "bwebs_warning_composition")
+  dry <- transform(comp, energy = energy * 4, carbon = carbon * 4, nitrogen = nitrogen * 4,
+                   phosphorus = phosphorus * 4)
+  expect_equal(run(dry)$values$total_flux_nitrogen, run(comp)$values$total_flux_nitrogen)
+})
+
+# Estimates of bmassa of the populations of flux_web() in several currencies
+# (the class and the columns that node_composition() reads).
+fake_estimate <- function(currency, unit, ind_median) {
+  rows <- data.frame(sample_id = c("s1", "s1", "s1", "s2"),
+                     node_id = c("graz", "graz", "fish", "graz"),
+                     abundance = c(100, 300, 2, 50), currency = currency, unit = unit,
+                     ind_median = ind_median, stringsAsFactors = FALSE)
+  structure(list(estimates = rows), class = "bmassa_estimate")
+}
+
+test_that("node_composition() takes the composition from estimates of bmassa", {
+  wet <- fake_estimate("wet_mass", c("mg", "mg", "g", "mg"), c(1, 3, 1, 2))
+  energy <- fake_estimate("energy", c("J", "J", "kJ", "J"), c(4, 15, 5.5, 9))
+  carbon <- fake_estimate("carbon", c("ug", "ug", "mg", "ug"), c(90, 300, 110, 200))
+  nitrogen <- fake_estimate("nitrogen", "ug", c(20, 60, NA, 40))
+  nitrogen$estimates$currency[3] <- NA
+  comp <- node_composition(flux_web(), list(carbon, wet, nitrogen, energy))
+  expect_named(comp, c("sample_id", "node_id", "energy", "carbon", "nitrogen", "n_rows"))
+  expect_identical(comp$node_id, c("fish", "graz", "graz"))
+  expect_identical(comp$n_rows, c(1L, 2L, 1L))
+  # grazers of s1: rows of 1 and 3 mg weighted by their biomasses (100 and 900 mg)
+  w <- c(100, 900)
+  expect_equal(comp$energy[2], sum(w * c(4 / 1e-3, 15 / 3e-3)) / 1000)
+  expect_equal(comp$carbon[2], sum(w * c(0.09 / 1e-3, 0.3 / 3e-3)) / 1000)
+  expect_equal(comp$energy[1], 5500)
+  expect_equal(comp$carbon[1], 110)
+  # the fish has no nitrogen
+  expect_true(is.na(comp$nitrogen[1]))
+  expect_equal(comp$nitrogen[3], 0.04 / 2e-3)
+  # it is the composition of calc_fluxes(), completed with other tables
+  basal <- flux_composition()[1:2, c("node_id", "energy", "carbon", "nitrogen")]
+  fish_n <- data.frame(node_id = "fish", nitrogen = 25)
+  fl <- calc_fluxes(flux_web(), flux_populations(), temperature = 20, engine = "internal",
+                    composition = list(basal, comp, fish_n), node_fluxes = TRUE)
+  expect_false(anyNA(fl$values$total_flux_nitrogen))
+  expect_equal(fl$nodes$intake_carbon[4],
+               fl$nodes$consumed[3] * 86400 * comp$carbon[2] / comp$energy[2])
+  # errors
+  expect_error(node_composition(flux_web(), wet), class = "bwebs_error_input")
+  expect_error(node_composition(flux_web(), list(wet, energy, wet)), "one estimate in each",
+               class = "bwebs_error_input")
+  expect_error(node_composition(flux_web(), list(wet, carbon, nitrogen)), "energy",
+               class = "bwebs_error_input")
+  short <- carbon
+  short$estimates <- short$estimates[1:3, ]
+  expect_error(node_composition(flux_web(), list(wet, energy, short)), "same rows",
+               class = "bwebs_error_input")
+  odd <- carbon
+  odd$estimates$unit <- "oz"
+  expect_error(node_composition(flux_web(), list(wet, energy, odd)), "Units",
+               class = "bwebs_error_input")
+  other <- wet
+  other$estimates$node_id[1] <- "nope"
+  expect_error(node_composition(flux_web(), list(other, energy, carbon)),
+               class = "bwebs_error_input")
+  expect_error(node_composition(list(), list(wet, energy, carbon)), class = "bwebs_error_input")
+})
+
 test_that("print methods are stable", {
   expect_snapshot(print(flux_parameters()))
   expect_snapshot(print(calc_fluxes(flux_draws(), flux_populations(), temperature = 20,
                                     engine = "internal")))
+  expect_snapshot(print(calc_fluxes(flux_draws(), flux_populations(), temperature = 20,
+                                    engine = "internal", composition = flux_composition())))
 })

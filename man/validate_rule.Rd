@@ -11,6 +11,8 @@ validate_rule(
   rule = matching_rule(),
   train_registries = NULL,
   exclusions = NULL,
+  predation = FALSE,
+  masses = NULL,
   quiet = FALSE
 )
 }
@@ -44,6 +46,19 @@ such as the result of \code{\link[=shared_studies]{shared_studies()}}: studies l
 registry when \code{web} is rebuilt, in addition to the studies of its group
 (for example copies of that web in other compilations).}
 
+\item{predation}{If \code{TRUE}, the links and pairs are also counted by
+whether their resource is an animal, so that \code{\link[=calibrate_links]{calibrate_links()}}
+estimates the effect of predation on their probability (for analyses:
+it did not validate, see \code{\link[=calibrate_links]{calibrate_links()}}). Default \code{FALSE}.}
+
+\item{masses}{\code{NULL} (default) or the body masses of the taxa of the
+validation webs, so that \code{\link[=calibrate_links]{calibrate_links()}} also fits its models with
+the weights of the size term estimated (\code{size_weights = "estimated"} of
+\code{\link[=sample_metawebs]{sample_metawebs()}}): a data frame with columns
+\code{taxon} (the names of the registry) and \code{mass} (mean individual mass, g
+of wet mass) and, optionally, \code{study_id} (masses of one web; the rows
+without one apply to every web), or a vector of masses named by taxon.}
+
 \item{quiet}{If \code{FALSE}, report progress with messages.}
 }
 \value{
@@ -51,25 +66,43 @@ An object of class \code{bwebs_validation}, a list with
 \itemize{
 \item \code{counts}: one row per web and class of evidence (\code{study_id},
 \code{evidence_class}, \code{predicted} links and how many of them were
-\code{observed});
+\code{observed}; with the profiles in the probabilities, \code{profile_prior} of
+the rule, one row per web, class and \code{profile_frequency}, the frequency
+with which the diet profile of the consumer records the type of the
+resource, rounded to two significant digits; with \code{predation = TRUE},
+also by \code{predation}, whether the resource is an animal; with \code{masses},
+also by \code{log_mass_ratio}, \eqn{\log_{10}}{log10} of the mass of the consumer over
+that of the resource rounded to one decimal, for the predation pairs
+(animal resources) whose two taxa have a mass, \code{NA} for the other
+links, and \code{predator}, the kind of predator of the consumer,
+\code{"invertebrate"} or \code{"vertebrate"});
 \item \code{webs}: one row per validation web with the number of nodes, consumers
 with recorded diet, pairs evaluated, recorded links, predicted links,
 predicted links observed, precision, recall, whether the matching
 levels converged, the studies of its group left out to rebuild it
 (\code{left_out}) and the number of other studies left out (\code{n_excluded}, see
-\code{exclusions});
+\code{exclusions}); with \code{masses}, the share of its consumers with a mass
+(\code{mass_coverage}) and the number of predation pairs with a mass ratio
+(\code{n_size_pairs});
 \item \code{links}: one row per link inferred in each validation web (\code{study_id},
 \code{resource}, \code{consumer}, \code{evidence_class}, the amount of evidence of the
 link as in the \code{edges} of \code{\link[=build_metaweb]{build_metaweb()}}: \code{n_records}, \code{n_sources},
 \code{n_consumer_taxa}, \code{n_resource_taxa}, \code{n_consumer_known},
-\code{n_resource_known}; and whether the web recorded it, \code{observed});
+\code{n_resource_known}; with the profiles in the probabilities, its
+\code{profile_frequency}; with \code{predation = TRUE}, \code{predation}; with
+\code{masses}, its \code{log_mass_ratio} and \code{predator}; and whether the web
+recorded it, \code{observed});
 \item \code{decay} (with \code{decay = TRUE} in the rule, otherwise \code{NULL}): the pairs
 without an inferred link of each web by their evidence for the
 taxonomic decay (\code{study_id}, \code{consumer_level}, \code{resource_level},
-\code{generic}; see \code{\link[=matching_rule]{matching_rule()}}), with the number of \code{pairs}, how
-many of them were \code{observed} (recorded links that the rule missed) and
-the number of nodes of the web (\code{web_nodes});
-\item \code{settings}: rule, sources, groups, registries and number of records.
+\code{generic}; see \code{\link[=matching_rule]{matching_rule()}}; with \code{profile_prior = "all"}, also by
+their \code{profile_frequency}, with \code{predation = TRUE} by \code{predation} and
+with \code{masses} by \code{log_mass_ratio} and \code{predator}, as in \code{counts}), with
+the number of \code{pairs}, how many of
+them were \code{observed} (recorded links that the rule missed) and the
+number of nodes of the web (\code{web_nodes});
+\item \code{settings}: rule, sources, groups, registries, number of records and
+whether the validation counts \code{predation} and has \code{masses}.
 }
 }
 \description{
@@ -95,7 +128,18 @@ the registry says so, detritus when they have no classification and
 consumers otherwise; their diets are not evaluated. Nodes with a manual
 diet in \code{rule} are matched like any other node. With \code{decay = TRUE} in the
 rule, the evidence of the pairs without an inferred link comes from the
-same records (the registry without the studies left out).
+same records (the registry without the studies left out), and so do the
+diet profiles of the consumers with \code{predator_from = "profile"} or the
+profiles in the probabilities.
+
+The resource of a pair is an animal (\code{predation}, and the pairs of the size
+term) when the records of the web in which it is a resource are mostly of
+animals, as for the types of the diet profiles. With \code{masses}, every
+taxon of a validation web takes the mass of its name
+(that of its web first); the kind of predator of a consumer is vertebrate
+for fish, amphibians, reptiles, birds and mammals (by class, as the
+metabolic types of \code{\link[=calc_fluxes]{calc_fluxes()}}) and invertebrate otherwise, for the
+curves by kind of predator of a size model.
 }
 \section{Assumptions}{
 

@@ -47,8 +47,9 @@
 #'
 #' The Bayesian calibration ([calibrate_links()], 4 chains of 4000 draws,
 #' ordered classes of evidence) of [gray2015] with the default
-#' [matching_rule()], including the model of the taxonomic decay of the
-#' pairs not inferred (`decay`), and the 13 validation
+#' [matching_rule()] (predators by their diet profiles and the profiles in
+#' the probabilities, since version 0.6.0), including the model of the
+#' taxonomic decay of the pairs not inferred (`decay`), and the 13 validation
 #' webs marked in [gray2015_sources]; Tuesday Lake (study 12) was kept apart
 #' only while the rule was chosen and tested ([gray2015_rule_comparison]).
 #' Studies 13 and 50 are left out together (`groups`): 62% of the links of
@@ -57,6 +58,12 @@
 #' predicted it. Use it with [sample_metawebs()] for metawebs built with the
 #' same rule from the same registry; to test a method on Tuesday Lake,
 #' calibrate it without study 12.
+#'
+#' With the body masses of the taxa of the validation webs (from GATEWAy,
+#' Brose et al. 2005 and *cheddar*; not included, only the counts by mass
+#' ratio are), it also holds the models fitted with the weights of the size
+#' term estimated (`size_estimated`), which [sample_metawebs()] uses by
+#' default with masses (`size_weights`).
 #'
 #' @format An object of class `bwebs_calibration` (see [calibrate_links()]).
 #' @source `data-raw/gray2015_calibration.R`.
@@ -67,9 +74,10 @@
 #' The Bayesian calibration ([calibrate_links()], 4 chains of 4000 draws,
 #' ordered classes of evidence) of [gray2015] combined with records of
 #' Global Biotic Interactions (GloBI),
-#' with the default [matching_rule()] (every registry at every level, with
-#' the taxonomic decay of the pairs not inferred) and the 13 validation webs
-#' marked in [gray2015_sources]. Studies 13 and 50 are left
+#' with the default [matching_rule()] (every registry at every level, the
+#' taxonomic decay of the pairs not inferred, predators by their diet
+#' profiles and the profiles in the probabilities) and the 13 validation
+#' webs marked in [gray2015_sources]. Studies 13 and 50 are left
 #' out together, and when each web is rebuilt the GloBI studies holding at
 #' least 10% of its links are left out too (copies of the web in other
 #' compilations; for Tuesday Lake, study 12, also the GloBI studies that copy
@@ -85,6 +93,12 @@
 #' evidence, and by evidence profile for the decay) and the posterior draws
 #' are.
 #'
+#' With the body masses of the taxa of the validation webs (from GATEWAy,
+#' Brose et al. 2005 and *cheddar*; not included, only the counts by mass
+#' ratio are), it also holds the models fitted with the weights of the size
+#' term estimated (`size_estimated`), which [sample_metawebs()] uses by
+#' default with masses (`size_weights`).
+#'
 #' @format An object of class `bwebs_calibration` (see [calibrate_links()]).
 #' @source `data-raw/gray2015_globi_calibration.R`.
 "gray2015_globi_calibration"
@@ -95,9 +109,10 @@
 #' detritus and 17 invertebrates, classified as in [gray2015]) and their
 #' abundances in six samples, three controls and three exposed to a stressor
 #' that removes mayflies, stoneflies, amphipods and the shrimp *Dugastella
-#' valentina*, and the biomasses and masses of their populations for the
-#' energy fluxes. The shrimp has no records in the registry and takes those
-#' of *Asellus* through a surrogate.
+#' valentina*, the biomasses and masses of their populations for the energy
+#' fluxes, and the composition of the nodes for the fluxes of carbon,
+#' nitrogen and phosphorus. The shrimp has no records in the registry and
+#' takes those of *Asellus* through a surrogate.
 #'
 #' @format
 #' `example_taxa`: a data frame with 23 rows (one per node) in the format of
@@ -120,6 +135,14 @@
 #' and detritus): the abundances of `example_community` times a typical
 #' mass of each taxon, 2 mg of periphyton per counted unit of a diatom and
 #' 5 g of CPOM and 2 g of FPOM in every sample.
+#'
+#' `example_composition`: a data frame with 23 rows (one per node) for the
+#' `composition` of [calc_fluxes()], with columns `node_id`, `energy` (J per
+#' g) and `carbon`, `nitrogen` and `phosphorus` (mg per g), per gram of wet
+#' mass (of the biomass of `example_populations` for diatoms and detritus).
+#' The values are illustrative, one per group (diatoms, CPOM, FPOM, insects,
+#' crustaceans and molluscs with their shells), of the order of those of
+#' freshwater organisms and detritus, not measurements.
 #' @source Invented for the package; see `data-raw/example.R`.
 #' @name example_community
 NULL
@@ -135,6 +158,9 @@ NULL
 
 #' @rdname example_community
 "example_populations"
+
+#' @rdname example_community
+"example_composition"
 
 #' Tuesday Lake food webs, 1984 and 1986
 #'
@@ -294,12 +320,20 @@ NULL
 #' recorded links are mostly predation (Broadstone Stream, Skipwith Pond)
 #' the size term lowers many recorded links (`dev/validation/results.md` in
 #' the GitHub repository of the package). Change `weights` to use other
-#' weights.
+#' weights. With the masses of the validation webs, [calibrate_links()] also
+#' fits the models with the weights of a size model estimated (and the term
+#' centred on the mean predation pair), used with `size_weights =
+#' "estimated"` (see [sample_metawebs()]); a size model can also have one
+#' curve per kind of predator (`kinds`).
 #'
 #' @format An object of class `bwebs_size_model`, a list with
 #'   `coefficients` (`x`, `x2`: the linear and quadratic terms in \eqn{x}),
 #'   `std_error`, `optimum` (\eqn{x^*}), `weights` (`rule`, `decay`),
-#'   `data` (webs, pairs and links by ecosystem) and `sources`.
+#'   `data` (webs, pairs and links by ecosystem) and `sources`; optionally
+#'   `kinds`, a data frame with the curve of each kind of predator (`kind`,
+#'   `"invertebrate"` or `"vertebrate"`, by the class of the consumer; `x2`,
+#'   `optimum`), used for the consumers of that kind instead of the general
+#'   curve.
 #' @source Brose U, et al. (2019) Predator traits determine food-web
 #'   architecture across ecosystems. *Nature Ecology & Evolution* 3:
 #'   919--927, \doi{10.1038/s41559-019-0899-x}. GlobAL daTabasE of traits and
@@ -327,8 +361,14 @@ NULL
 #' name, then by genus or higher rank), or of the GBIF backbone for the rest
 #' (98.6% of the consumers and 92% of the resources resolved to a class; the
 #' rest are mostly detritus, groups such as "Phytoplankton" and the local
-#' names of the fish of Lake Malawi). Combine it with [gray2015] with
-#' [combine_registries()], as [gray2015_gateway_calibration] does.
+#' names of the fish of Lake Malawi). A classification from the registries is
+#' kept only if its class is of the kingdom expected from the metabolic type
+#' of GATEWAy: three names that the GloBI records had classified as homonyms
+#' ("Oligochaeta" as a plant genus, "Eucentrum sp." as an orchid, "Diceras
+#' sp." as a bivalve) are classified by hand as the class Clitellata, the
+#' rotifer *Encentrum* and the chrysophyte *Diceras* (version 0.6.0). Combine
+#' it with [gray2015] with [combine_registries()], as
+#' [gray2015_gateway_calibration] does.
 #'
 #' Several webs of GATEWAy copy validation webs of [gray2015_sources]
 #' (Broadstone Stream, Mill Stream, Skipwith Pond, the Icelandic streams and
@@ -352,9 +392,10 @@ NULL
 #'
 #' The Bayesian calibration ([calibrate_links()], 4 chains of 4000 draws,
 #' ordered classes of evidence) of [gray2015] combined with [gateway], with
-#' the default [matching_rule()]
-#' (every registry at every level, with the taxonomic decay of the pairs not
-#' inferred) and the 13 validation webs marked in [gray2015_sources].
+#' the default [matching_rule()] (every registry at every level, the
+#' taxonomic decay of the pairs not inferred, predators by their diet
+#' profiles and the profiles in the probabilities) and the 13 validation
+#' webs marked in [gray2015_sources].
 #' Studies 13 and 50 are left out together, and when each web is rebuilt the
 #' webs of GATEWAy that copy it are left out too (those holding at least 10%
 #' of its links, alone or pooled by publication). In the cross-validation of
@@ -362,9 +403,19 @@ NULL
 #' 0.2052, against 0.2093 with the Gray registry alone and 0.1971 with Gray
 #' + GloBI (free classes of evidence; GloBI cannot be bundled; adding
 #' GATEWAy to Gray + GloBI gave 0.2013), and with the ordered classes of
-#' this calibration 0.2044, against 0.2104 and 0.1978. Use it with
-#' [sample_metawebs()] or [link_probabilities()] for metawebs built with the
-#' same rule from `combine_registries(gray2015, gateway)`.
+#' this calibration 0.2044, against 0.2104 and 0.1978. Fitted again in
+#' version 0.6.0, after the correction of three homonyms of [gateway] (in the
+#' same cross-validation, 0.2086 before the correction and 0.2061 after it),
+#' and with the defaults of 0.6.0 (with the masses of the 12 webs and
+#' maximum likelihood, 0.1947 against 0.2014 with those of 0.5.0). Use it
+#' with [sample_metawebs()] or [link_probabilities()] for metawebs built
+#' with the same rule from `combine_registries(gray2015, gateway)`.
+#'
+#' With the body masses of the taxa of the validation webs (from GATEWAy,
+#' Brose et al. 2005 and *cheddar*; not included, only the counts by mass
+#' ratio are), it also holds the models fitted with the weights of the size
+#' term estimated (`size_estimated`), which [sample_metawebs()] uses by
+#' default with masses (`size_weights`).
 #'
 #' @format An object of class `bwebs_calibration` (see [calibrate_links()]).
 #' @source `data-raw/gray2015_gateway_calibration.R`.

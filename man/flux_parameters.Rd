@@ -8,7 +8,8 @@ flux_parameters(
   set = "brown_2004",
   metabolism = NULL,
   activation_energy = NULL,
-  efficiencies = NULL
+  efficiencies = NULL,
+  element_efficiencies = NULL
 )
 }
 \arguments{
@@ -32,14 +33,22 @@ new types.}
 \item{efficiencies}{\code{NULL} (default) or a vector of assimilation
 efficiencies (in (0, 1]) named by type of resource (\code{"animal"},
 \code{"producer"}, \code{"detritus"}) that replace those of the set.}
+
+\item{element_efficiencies}{\code{NULL} (default) or a data frame with columns
+\code{element} (\code{"carbon"}, \code{"nitrogen"} or \code{"phosphorus"}), \code{resource_type}
+and \code{efficiency} (in (0, 1]; and optionally \code{source}), whose rows replace
+the efficiencies with which the consumers assimilate that element from
+that type of resource. By default every element is assimilated with the
+efficiency of energy.}
 }
 \value{
 An object of class \code{bwebs_flux_parameters}: a list with \code{set},
 \code{metabolism} (one row per metabolic type: \code{metabolic_type},
 \code{intercept}, \code{exponent}, \code{source}), \code{activation_energy},
 \code{activation_source}, \code{efficiencies} (\code{resource_type}, \code{efficiency},
-\code{source}) and \code{boltzmann}, the Boltzmann constant in eV
-K\eqn{^{-1}}{^-1}.
+\code{source}), \code{element_efficiencies} (\code{element}, \code{resource_type},
+\code{efficiency}, \code{source}; used by \code{\link[=calc_fluxes]{calc_fluxes()}} with \code{composition}) and
+\code{boltzmann}, the Boltzmann constant in eV K\eqn{^{-1}}{^-1}.
 }
 \description{
 \code{flux_parameters()} gives the parameters with which \code{\link[=calc_fluxes]{calc_fluxes()}}
@@ -79,6 +88,12 @@ producers 0.77 (Polazzo et al. 2023, from Landry et al. 1984; Lang et al.
 2017 give 0.545 for plants) and detritus 0.158 (Lang et al. 2017;
 Polazzo et al. 2023 give none).
 
+Efficiencies of carbon, nitrogen and phosphorus: those of energy unless
+\code{element_efficiencies} replaces them, as in the models that derive the
+mineralization of nitrogen from the fluxes of carbon (de Ruiter et al.
+1993). Barnes et al. (2018) suggest scaling them with the stoichiometry of
+the resource where it is measured: give them here.
+
 Activation energy: 0.63 eV by default. Brown et al. (2004) estimated
 0.69 eV as the common slope of all groups (Fig. 1A), the value of Polazzo
 et al. (2023), but corrected the rates for temperature with 0.63 eV, the
@@ -98,11 +113,24 @@ flux_parameters()
 flux_parameters(metabolism = data.frame(metabolic_type = "invertebrate",
                                         intercept = 17.17 + log(2), exponent = -0.29),
                 efficiencies = c(detritus = 0.2))
+# nitrogen of detritus assimilated with an efficiency of its own
+flux_parameters(element_efficiencies = data.frame(element = "nitrogen",
+                                                  resource_type = "detritus",
+                                                  efficiency = 0.3))
 }
 \references{
+Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
+de Ruiter P, Brose U (2018) Energy flux: the link between multitrophic
+biodiversity and ecosystem functioning. \emph{Trends in Ecology & Evolution}
+33: 186-197. \doi{10.1016/j.tree.2017.12.007}
+
 Brown JH, Gillooly JF, Allen AP, Savage VM, West GB (2004) Toward a
 metabolic theory of ecology. \emph{Ecology} 85: 1771-1789.
 \doi{10.1890/03-9000}
+
+de Ruiter PC, van Veen JA, Moore JC, Brussaard L, Hunt HW (1993)
+Calculation of nitrogen mineralization in soil food webs. \emph{Plant and Soil}
+157: 263-273. \doi{10.1007/BF00011055}
 
 Gauzens B, Barnes A, Giling DP, Hines J, Jochum M, Lefcheck JS, Rosenbaum
 B, Wang S, Brose U (2019) \emph{fluxweb}: an R package to easily estimate energy

@@ -8,7 +8,11 @@
 An object of class \code{bwebs_size_model}, a list with
 \code{coefficients} (\code{x}, \code{x2}: the linear and quadratic terms in \eqn{x}),
 \code{std_error}, \code{optimum} (\eqn{x^*}), \code{weights} (\code{rule}, \code{decay}),
-\code{data} (webs, pairs and links by ecosystem) and \code{sources}.
+\code{data} (webs, pairs and links by ecosystem) and \code{sources}; optionally
+\code{kinds}, a data frame with the curve of each kind of predator (\code{kind},
+\code{"invertebrate"} or \code{"vertebrate"}, by the class of the consumer; \code{x2},
+\code{optimum}), used for the consumers of that kind instead of the general
+curve.
 }
 \source{
 Brose U, et al. (2019) Predator traits determine food-web
@@ -57,7 +61,10 @@ worse on a web when they were chosen without it, because in webs whose
 recorded links are mostly predation (Broadstone Stream, Skipwith Pond)
 the size term lowers many recorded links (\code{dev/validation/results.md} in
 the GitHub repository of the package). Change \code{weights} to use other
-weights.
+weights. With the masses of the validation webs, \code{\link[=calibrate_links]{calibrate_links()}} also
+fits the models with the weights of a size model estimated (and the term
+centred on the mean predation pair), used with \code{size_weights = "estimated"} (see \code{\link[=sample_metawebs]{sample_metawebs()}}); a size model can also have one
+curve per kind of predator (\code{kinds}).
 }
 \references{
 Hudson LN, Emerson R, Jenkins GB, Layer K, Ledger ME, Pichler DE, Thompson

@@ -92,6 +92,38 @@ head(mw$edges[, c("resource", "consumer", "evidence_class", "n_sources",
                   "n_consumer_taxa", "n_consumer_known")])
 ```
 
+### Diet profiles
+
+The default rule also uses the **diet profile** of every consumer
+(`diet_profiles()`, since version 0.6.0): the share of its diet that each
+type of resource (animals, producers, macrophytes, microbes and detritus)
+makes up in the studies of the registry that record its taxon, counting
+studies rather than records, at the finest level with records. The profile
+of a family is the mixture of the profiles of its genera, not the union of
+their resources, and every taxon is shrunk towards its parent according to
+its number of studies (`profile_kappa`). The metaweb keeps the profiles of
+its nodes:
+
+```{r}
+head(mw$profiles$nodes[, c("node_id", "level", "n_studies", "animal", "producer", "detritus",
+                           "category")])
+```
+
+The profiles enter the inference in three places. A consumer is a
+**predator**, and does not climb as a resource, when more than half of its
+profile is animals (`predator_from = "profile"`; with `"prey"`, the default
+before 0.6.0, when more than half of the prey it gets in the web are
+animals, which made predators of the consumers of algae and detritus that
+inherit the prey of the predatory genera of their family). The probability
+of every inferred link and pair of the decay depends on how often the
+profile of the consumer records the type of the resource
+(`profile_prior = "all"`, section 3). And the fluxes split the intake of
+each consumer between its types of resource as its profile does (section
+9). `check_diets()` compares the diets of a metaweb or of its draws with
+the profiles, and a table of the user, for instance of functional feeding
+groups, can replace the profiles of some taxa
+(`matching_rule(manual_profiles = )`).
+
 ## 3. Calibration: how often are inferred links observed?
 
 A metaweb built from a compilation contains links that are not realised in a
@@ -157,6 +189,14 @@ matter for the interpretation:
   webs (the standard deviation of the web effect on the logit scale is
   `r round(gray2015_gateway_calibration$sigma, 2)`): part of it reflects differences
   between systems, part how completely each web was described.
+* With the default rule, the logit of every inferred link gains
+  \(\beta (f - 1)\), where \(f\) is the frequency with which the profile
+  of the consumer records the type of the resource: nothing for a type that
+  every study of the profile records and \(-\beta\) for one that none
+  records. The probabilities above are those of a link to a type always
+  recorded; \(\beta\) for the inferred links is
+  `r round(gray2015_gateway_calibration$profile$estimate, 2)`, and the pairs of
+  the decay have their own.
 
 The probability of a link is the probability of observing it in a comparable,
 well-studied community. Because validation webs miss rare links, it is a
@@ -409,12 +449,26 @@ registry does not know. With `masses`, `sample_metawebs()` shifts the
 probability of every predation pair (an animal resource) by the effect of
 the predator/prey mass ratio of `size_model`: 0 at the optimum ratio and
 lower the further the ratio is from it, fitted to the aquatic webs of
-GATEWAy, with weights for the links inferred by the rule and for the pairs
-of the taxonomic decay chosen by the validation by folds (the 12 validation
-webs with body masses, left out by system):
+GATEWAy:
 
 ```{r}
 size_model
+```
+
+The weight of that effect for the links inferred by the rule and for the
+pairs of the taxonomic decay is estimated by the calibration from the
+masses of the taxa of the validation webs, with the effect centred on their
+mean predation pair, so that it moves probability between the predation
+pairs by their mass ratio without lowering predation as a whole. The
+bundled calibrations hold those models (`size_estimated`), which
+`sample_metawebs()` uses by default with masses; `size_weights = "fixed"`
+adds instead the fixed weights of `size_model` (0.25 and 1, chosen by the
+validation by folds in version 0.3.0) to the models without the size term,
+which lowers the probability of every predation pair away from the optimum
+and gives sparser webs:
+
+```{r}
+gray2015_gateway_calibration$size_estimated$size
 ```
 
 The masses can be one per node, as here for Tuesday Lake (the unit does not
@@ -435,7 +489,9 @@ draws_tl
 ```
 
 Draws with and without `masses` use the same random numbers, so a draw
-loses only the links that the size term makes improbable.
+changes only where the size term changes a probability: with the estimated
+weights it gains predation links whose ratio is closer to the optimum than
+that of the mean pair and loses those further from it.
 
 With a matrix of masses, draw `d` of the result is one realization of the
 web: its links (column `d` of `z` and element `d` of `background$present`)
@@ -540,6 +596,15 @@ contrast_indicators(fl, example_samples, by = "treatment", reference = "control"
                     na_rm = TRUE)[, c(3:8, 10)]
 ```
 
+Each consumer splits its intake between the types of its resources as its
+diet profile does and, within a type, in proportion to the biomass of the
+resources (the draws keep the profiles of their metaweb; `preferences =
+NULL`, the default, follows them when there are profiles).
+`preferences = "biomass"`, the default before 0.6.0, takes from each
+resource in proportion to its biomass, so that a grazer with a few links to
+large animals took most of its energy from them; `"equal"` takes from each
+resource in equal parts.
+
 `engine = "fluxweb"`, the default, solves the same equations with
 `fluxweb::fluxing()`; `engine = "internal"` gives the same fluxes without
 *fluxweb*. The fluxes are in W (J/s) per unit of the sampling basis.
@@ -571,6 +636,75 @@ draws <- sample_metawebs(mw, gray2015_gateway_calibration, n_draws = 1000,
                          masses = node_masses(mw, sim), seed = 1)
 fl <- calc_fluxes(draws, list(sim, basal_biomass), temperature = temperature_by_sample)
 ```
+
+### Carbon, nitrogen and phosphorus
+
+With the composition of every node, its energy (J per g) and its contents
+of carbon, nitrogen and phosphorus (mg per g), `calc_fluxes()` converts the
+energy fluxes into fluxes of those elements. Solving the energetics
+approach in each element on its own would give a consumer a different
+intake of the same resource in each element, whereas it eats the resource
+with all its elements, so the energy fluxes are converted with the content
+per joule of each resource (Barnes et al. 2018). A consumer assimilates
+each element with the efficiency of energy (unless
+`flux_parameters(element_efficiencies = )` gives others), egests the rest
+and mineralizes what it assimilates and its consumers do not take:
+respiration for carbon, excretion for nitrogen and phosphorus, as nitrogen
+mineralization is derived from the fluxes of carbon in soil food webs (de
+Ruiter et al. 1993). `example_composition` has illustrative values:
+
+```{r}
+head(example_composition)
+fe <- calc_fluxes(draws_f, example_populations, temperature = 15, engine = "internal",
+                  composition = example_composition)
+fe
+contrast_indicators(fe, example_samples, by = "treatment", reference = "control",
+                    indicators = c("total_flux_carbon", "mineralization_nitrogen",
+                                   "mineralization_phosphorus"))[, c(3:8, 10)]
+```
+
+The fluxes of elements are in mg per day per unit of the sampling basis.
+A negative mineralization means that what a consumer eats to cover its
+energy does not supply the element that its consumers take from it: it
+would be limited by that element and would have to eat more (compensatory
+feeding, Jochum et al. 2017). `n_deficit` counts those consumers and
+`deficit` the amount they lack; their diets are not corrected, as the
+package *soilfoodwebs* (Buchkowski et al. 2023) does following Buchkowski
+and Lindo (2021). Here the grazers and detritivores, which eat algae and
+detritus poorer in nitrogen and phosphorus than their own tissues, are the
+consumers most often in deficit:
+
+```{r}
+summarize_indicators(fe, indicators = c("n_deficit_nitrogen", "n_deficit_phosphorus"),
+                     samples = example_samples, by = "treatment", na_rm = TRUE)[, 1:7]
+```
+
+With *bmassa*, `node_composition()` takes the composition of the animals
+from estimates of the same populations in several currencies: the median
+of each conversion factor, weighted by the biomass of the populations of
+each node, without the uncertainty of the factors (since version 0.7.0,
+`simulate()` of *bmassa* draws several currencies jointly, and the ratios
+of the same draw give a composition by draw that keeps it). Detritus is not
+in *bmassa*, and phytoplankton has nitrogen and phosphorus only since its
+version 0.7.0, so the composition of detritus, and that of the producers
+without an estimate, comes from measurements or the literature in another
+table; later tables complete or replace the values of earlier ones:
+
+```{r, eval = FALSE}
+comp <- node_composition(mw, list(
+  est,
+  bmassa::convert_currency(est, to = "energy"),
+  bmassa::convert_currency(est, to = "carbon"),
+  bmassa::convert_currency(est, to = "nitrogen"),
+  bmassa::convert_currency(est, to = "phosphorus")
+))
+fe <- calc_fluxes(draws, list(sim, basal_biomass), temperature = temperature_by_sample,
+                  composition = list(comp, basal_composition))
+```
+
+The excretion of nitrogen and phosphorus predicted this way can be
+compared with measured rates or with allometric models of excretion (Vanni
+and McIntyre 2016).
 
 ## 10. GloBI and other registries
 
@@ -610,15 +744,62 @@ GloBI records of the consumers of the validation webs
 `dev/globi/` and `dev/validation/` in the GitHub repository of the
 package).
 
+## 11. The options and how to compare them
+
+The defaults are the variants that validated best over the three registries
+compared, not for each one: with Gray + GloBI, for instance, the profiles in
+the probabilities did not improve the scores, and with the profiles the
+fixed weights of the size term scored slightly better than the estimated
+ones in the cross-validation with Gray and with Gray + GATEWAy, though not
+on Tuesday Lake (`dev/validation/results.md` in the GitHub repository of
+the package). Every alternative stays an option, since another one may suit
+another community better:
+
+| Argument | Default | Options |
+|---|---|---|
+| `matching_rule(predator_from = )` | `"profile"` | `"prey"` |
+| `matching_rule(profile_prior = )` | `"all"` | `"links"`, `"none"` |
+| `matching_rule(decay = )` | `TRUE` | `FALSE` |
+| `calibrate_links(monotone = )` | `TRUE` | `FALSE` (free classes) |
+| `validate_rule(predation = )` | `FALSE` | `TRUE` (effect of predation) |
+| `size_weights` of `sample_metawebs()`, `link_probabilities()`, `score_metaweb()` and `score_rule()` | estimated, when the calibration has them | `"fixed"` |
+| `size_model` | one curve | curves by kind of predator (`kinds`) |
+| `calc_fluxes(preferences = )` | by the profiles, when there are profiles | `"biomass"`, `"equal"` |
+
+With the rule of the versions before 0.6.0,
+`matching_rule(predator_from = "prey", profile_prior = "none")`, and a
+calibration of those versions, the results are those of 0.5.0. With an
+observed food web of the community, or of a similar one, `score_metaweb()`
+tells which variant predicts it best, and `score_rule()` does the same by
+cross-validation on the validation webs of the registry. Each rule needs its
+own calibration:
+
+```{r, eval = FALSE}
+rules <- list(default = matching_rule(),
+              before_0.6 = matching_rule(predator_from = "prey", profile_prior = "none"))
+scores <- lapply(rules, function(rule) {
+  v <- validate_rule(registry, sources = sources, groups = list(c("13", "50")), rule = rule)
+  cal <- calibrate_links(v, seed = 2026)
+  mw_r <- build_metaweb(prepare_nodes(tuesday_lake_taxa, rule = rule), registry)
+  score_metaweb(mw_r, cal, tl84, nodes = present)$summary
+})
+do.call(rbind, scores)
+```
+
 ## References
 
 Amador Crespo P, Rico A (2026a). *bmassa*: Biomass of Aquatic Taxa from
-Abundances and Body Sizes. R package version 0.5.0.
+Abundances and Body Sizes. R package version 0.7.0.
 <https://github.com/STABLE-uv/bmassa>
 
 Amador Crespo P, Rico A (2026b). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.4.0.
+Trophic Interactions. R package version 0.6.0.
 <https://github.com/STABLE-uv/bwebs>
+
+Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
+de Ruiter P, Brose U (2018). Energy flux: the link between multitrophic
+biodiversity and ecosystem functioning. *Trends in Ecology & Evolution*,
+33, 186–197. <https://doi.org/10.1016/j.tree.2017.12.007>
 
 Brown JH, Gillooly JF, Allen AP, Savage VM, West GB (2004). Toward a
 metabolic theory of ecology. *Ecology*, 85, 1771–1789.
@@ -629,6 +810,14 @@ food-web architecture across ecosystems. *Nature Ecology & Evolution*, 3,
 919–927. <https://doi.org/10.1038/s41559-019-0899-x> (GATEWAy version 1.0,
 iDiv Data Repository, dataset 283, CC BY 4.0)
 
+Buchkowski RW, Barreto C, Lindo Z (2023). *soilfoodwebs*: an R package for
+analyzing and simulating nutrient fluxes through food webs. *European
+Journal of Soil Biology*. <https://doi.org/10.1016/j.ejsobi.2023.103556>
+
+Buchkowski RW, Lindo Z (2021). Stoichiometric and structural uncertainty in
+soil food web models. *Functional Ecology*.
+<https://doi.org/10.1111/1365-2435.13706>
+
 Cohen JE, Jonsson T, Carpenter SR (2003). Ecological community description
 using the food web, species abundance, and body size. *Proceedings of the
 National Academy of Sciences of the USA*, 100(4), 1781–1786.
@@ -637,6 +826,10 @@ National Academy of Sciences of the USA*, 100(4), 1781–1786.
 Csardi G, Nepusz T (2006). The *igraph* software package for complex
 network research. *InterJournal, Complex Systems*, 1695.
 <https://igraph.org>
+
+de Ruiter PC, van Veen JA, Moore JC, Brussaard L, Hunt HW (1993).
+Calculation of nitrogen mineralization in soil food webs. *Plant and Soil*,
+157, 263–273. <https://doi.org/10.1007/BF00011055>
 
 Gauzens B, Barnes A, Giling DP, Hines J, Jochum M, Lefcheck JS, Rosenbaum
 B, Wang S, Brose U (2019). *fluxweb*: an R package to easily estimate energy
@@ -653,6 +846,12 @@ MSA, O'Gorman EJ, Woodward G, Reuman DC (2013). *Cheddar*: analysis and
 visualisation of ecological communities in R. *Methods in Ecology and
 Evolution*, 4(1), 99–104. <https://doi.org/10.1111/2041-210X.12005>
 
+Jochum M, Barnes AD, Ott D, Lang B, Klarner B, Farajallah A, Scheu S,
+Brose U (2017). Decreasing stoichiometric resource quality drives
+compensatory feeding across trophic levels in tropical litter invertebrate
+communities. *The American Naturalist*, 190, 131–143.
+<https://doi.org/10.1086/691790>
+
 Jonsson T, Cohen JE, Carpenter SR (2005). Food webs, body size, and species
 abundance in ecological community description. *Advances in Ecological
 Research*, 36, 1–84. <https://doi.org/10.1016/S0065-2504(05)36001-6>
@@ -660,3 +859,7 @@ Research*, 36, 1–84. <https://doi.org/10.1016/S0065-2504(05)36001-6>
 Polazzo F, Hermann M, Crettaz-Minaglia M, Rico A (2023). Impacts of extreme
 climatic events on trophic network complexity and multidimensional
 stability. *Ecology*, 104, e3951. <https://doi.org/10.1002/ecy.3951>
+
+Vanni MJ, McIntyre PB (2016). Predicting nutrient excretion of aquatic
+animals with metabolic ecology and ecological stoichiometry: a global
+synthesis. *Ecology*, 97, 3460–3471. <https://doi.org/10.1002/ecy.1582>

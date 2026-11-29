@@ -11,6 +11,7 @@ calc_fluxes(
   parameters = flux_parameters(),
   metabolic_types = NULL,
   resource_types = NULL,
+  composition = NULL,
   sample_col = "sample_id",
   node_col = "node_id",
   draw_col = "draw",
@@ -18,7 +19,8 @@ calc_fluxes(
   mass_col = "mass",
   temperature_col = "temperature",
   permanent = character(0),
-  preferences = "biomass",
+  preferences = NULL,
+  profiles = NULL,
   na_rm = FALSE,
   engine = "fluxweb",
   node_fluxes = FALSE,
@@ -64,18 +66,45 @@ reptiles) and endotherms by class, invertebrate otherwise.}
 the type of resource of nodes (\code{"animal"}, \code{"producer"} or
 \code{"detritus"}), replacing the default given by their role.}
 
+\item{composition}{\code{NULL} (default: energy fluxes only) or the composition
+of the nodes, to convert the energy fluxes into fluxes of carbon,
+nitrogen and phosphorus (see Details): a data frame, or a list of them in
+which later tables replace the values of earlier ones (so that measured
+values can complete or replace those of \code{\link[=node_composition]{node_composition()}}), with the
+node, the column \code{energy} (\strong{J per g}) and one or more of the columns
+\code{carbon}, \code{nitrogen} and \code{phosphorus} (\strong{mg per g}), all per gram of the
+same mass: wet mass for animals and, for producers and detritus, any
+mass, as only the content per joule is used. Optionally the sample
+(without it, the same composition in every sample) and the draw
+(without it, the same in every realization). Every node of a web needs
+its energy and the content of each element.}
+
 \item{sample_col, node_col, draw_col, biomass_col, mass_col}{Columns of the
-populations (the draw and mass columns may be absent).}
+populations and of the composition (the draw and mass columns may be
+absent).}
 
 \item{temperature_col}{Column of the temperature in \code{temperature}.}
 
 \item{permanent}{Nodes present in every sample (for example detritus);
-with \code{preferences = "biomass"} they still need a biomass in every
-sample.}
+with \code{preferences = "biomass"} or \code{"profile"} they still need a biomass
+in every sample.}
 
-\item{preferences}{\code{"biomass"} (default): a consumer takes from each of
-its resources in proportion to the biomass of the resource
-(\code{bioms.prefs = TRUE} of \emph{fluxweb}); \code{"equal"}: in equal parts.}
+\item{preferences}{How a consumer splits its intake between its
+resources: \code{"profile"}, between the types of resource (animals,
+producers, macrophytes, microbes and detritus) as its diet profile
+(\code{profiles}), and within a type in proportion to the biomass of the
+resources (see Details); \code{"biomass"}, in proportion to the biomass of
+each resource (\code{bioms.prefs = TRUE} of \emph{fluxweb}; the default before
+0.6.0); \code{"equal"}, in equal parts. \code{NULL} (default): \code{"profile"} when
+there are diet profiles (\code{profiles}, or those of \code{x}, as with the
+default rule of \code{\link[=matching_rule]{matching_rule()}}), otherwise \code{"biomass"}.}
+
+\item{profiles}{With \code{preferences = "profile"}, the diet profiles of the
+nodes of \code{x}: a \code{\link[=diet_profiles]{diet_profiles()}} result computed with its nodes or its
+metaweb (for example \code{diet_profiles(registry, metaweb, manual_profiles = table)}). \code{NULL} (default) takes those of \code{x} when it has them: a
+metaweb built, or draws sampled from a metaweb built, with
+\code{predator_from = "profile"} or the profiles in the probabilities, as with
+the default rule of \code{\link[=matching_rule]{matching_rule()}}.}
 
 \item{na_rm}{If \code{FALSE} (default), a sample with a missing biomass or a
 consumer without a mass gets no fluxes (\code{status = "missing_values"}).
@@ -106,22 +135,43 @@ fluxes), \code{total_flux}, \code{herbivory}, \code{detritivory} and \code{carni
 animals), \code{metabolism} (the losses of the consumers), \code{n_unsupported}
 and \code{biomass_unsupported} (consumers left out because no path of
 links reaches them from a producer or detritus in that realization,
-and their biomass) and \code{status} (\code{"ok"}; \code{"no_links"}, all fluxes 0;
-\code{"unsolved"}, fluxes \code{NA}, when the web of that realization has no
-steady state, see Details; \code{"missing_values"});
+and their biomass), with \code{preferences = "profile"} \code{n_fallback}
+(consumers whose intake was split by biomass, because they have no
+profile or their profile has no share on the types of their resources
+in that web) and \code{profile_coverage} (the mean over the consumers with a
+profile of the share of their profile that the types of their
+resources in the web make up), and \code{status} (\code{"ok"}; \code{"no_links"}, all
+fluxes 0; \code{"unsolved"}, fluxes \code{NA}, when the web of that realization
+has no steady state, see Details; \code{"missing_values"});
 \item \code{nodes} (with \code{node_fluxes = TRUE}, otherwise \code{NULL}): \code{draw},
 \code{sample_id}, \code{node_id}, \code{biomass}, \code{losses}, \code{intake} (fluxes from its
-resources), \code{consumed} (fluxes to its consumers) and \code{supported};
+resources), \code{consumed} (fluxes to its consumers), \code{supported} and, with
+\code{preferences = "profile"}, \code{profile_coverage} (of each consumer);
 \item \code{links} (with \code{link_fluxes = TRUE}, otherwise \code{NULL}): \code{draw},
 \code{sample_id}, \code{resource}, \code{consumer} and \code{flux};
 \item \code{node_types}: the type of resource, metabolic type and efficiency (as
-a resource) of every node;
-\item \code{settings}: the parameters, the engine, the preferences, the units
-and the settings of \code{x}.
+a resource) of every node, and with \code{composition} its efficiency for
+each element (\code{efficiency_carbon}, ...);
+\item \code{settings}: the parameters, the engine, the preferences (with
+\code{"profile"}, also the consumers without a profile, \code{without_profile}),
+the units, the elements and the settings of \code{x}.
 }
 
+With \code{composition}, for each element given (columns ending in
+\verb{_carbon}, \verb{_nitrogen} or \verb{_phosphorus}), \code{values} also has
+\code{total_flux}, \code{herbivory}, \code{detritivory} and \code{carnivory} of the element,
+\code{egestion} (ingested and not assimilated, which goes to detritus) and
+\code{mineralization} (assimilated and not taken by their consumers) summed
+over the consumers, \code{deficit} (the negative mineralizations, as a
+positive amount) and \code{n_deficit} (consumers with a negative
+mineralization; see Details); \code{nodes} has the \code{intake_}, \code{egestion_},
+\code{consumed_} and \code{mineralization_} of each element (\code{NA} for producers and
+detritus), and \code{links} its \code{flux_}. Webs with a node without its
+composition get \code{NA} in that element (with a warning).
+
 The fluxes and the losses are in W (J s\eqn{^{-1}}{^-1}) per unit of
-the sampling basis of the biomasses.
+the sampling basis of the biomasses, and the fluxes of elements in mg
+d\eqn{^{-1}}{^-1} per unit of the sampling basis.
 }
 \description{
 \code{calc_fluxes()} computes the energy fluxes among the nodes of every sample
@@ -144,6 +194,27 @@ fluxes from them are set by their consumers. Efficiencies depend on the
 resource (\code{ef.level = "prey"} of \emph{fluxweb}), so an omnivore
 assimilates animals and algae with different efficiencies.
 
+Preferences by the diet profiles (\code{preferences = "profile"}). Consumer
+\eqn{j} splits its intake between the types \eqn{t} of its resources in
+the web in proportion to the shares \eqn{s_{jt}}{s[j, t]} of its profile,
+renormalised over those types, and within a type in proportion to the
+biomass of the resources:
+\deqn{W_{ij} = \frac{s_{j t(i)}}{\sum_{t \in T_j} s_{jt}}
+\frac{B_i}{\sum_{k \in R_j : t(k) = t(i)} B_k},}{W[i, j] = s[j, t(i)] /
+sum(s[j, t] for t in T_j) * B[i] / sum(B[k] for k in R_j of type t(i)),}
+where \eqn{R_j} are the resources of \eqn{j} in the web, \eqn{T_j} their
+types and \eqn{t(i)} the type of resource \eqn{i}. A consumer of
+algae and detritus with links to many animals thus takes from the animals
+only the share of animals of its profile, and the biomass of the basal
+nodes only matters between nodes of the same type. A consumer whose
+resources in the web are only of types that its profile does not record
+(or without a profile) splits its intake by biomass (\code{n_fallback}); one
+whose resources cover a small part of its profile (\code{profile_coverage})
+takes all its intake from them. The types of the nodes are those of
+\code{\link[=check_diets]{check_diets()}}; \code{resource_types} changes them within their group
+(animal; producer or macrophyte; detritus or microbe). With \code{engine = "fluxweb"}, the preferences are given to \emph{fluxweb} as the weights of the
+links (\code{bioms.prefs = FALSE}).
+
 The web of a sample in a realization has the nodes with a positive
 biomass (and the \code{permanent} ones) and the links of the realization among
 them. A consumer that no path of links reaches from a producer or
@@ -161,6 +232,34 @@ that the taxonomic decay adds among consumers make up most of their
 diets (grazers that only eat predators). The share of unsolved
 realizations measures how many sampled webs are energetically
 implausible; \code{summarize_indicators(na_rm = TRUE)} summarises the others.
+
+Carbon, nitrogen and phosphorus. Solving the balance of the energetics
+approach in each element on its own would give each consumer a different
+intake of the same resource in each element, whereas it eats the
+resource with all its elements. The fluxes are therefore solved in energy
+and converted with the content per joule of each resource (Barnes et al.
+2018): with the content \eqn{c_i} (mg per g) and the energy \eqn{E_i} (J
+per g) of resource \eqn{i}, the flux of the element from \eqn{i} to
+\eqn{j} is \eqn{F^X_{ij} = 86400 F_{ij} c_i / E_i}{FX[i, j] = 86400 F[i,
+j] c[i] / E[i]} mg per day. Consumer \eqn{j} assimilates
+\eqn{\sum_i a_i F^X_{ij}}{sum(a[i] FX[i, j])}, with the efficiencies of
+that element (\code{element_efficiencies} of \code{\link[=flux_parameters]{flux_parameters()}}, by default
+those of energy), egests the rest, and mineralizes what it assimilates
+and its consumers do not take:
+\deqn{M^X_j = \sum_i a_i F^X_{ij} - \sum_k F^X_{jk}}{
+MX[j] = sum(a[i] FX[i, j]) - sum(FX[j, k])}
+respiration (and dissolved carbon) for carbon, excretion for nitrogen and
+phosphorus, as nitrogen mineralization is derived from the fluxes of
+carbon in soil food webs (de Ruiter et al. 1993). The excretion predicted
+this way can be compared with measured rates or allometric models of
+excretion (Vanni and McIntyre 2016). A negative \eqn{M^X_j}{MX[j]} means
+that what the consumer eats to cover its energy does not supply the
+element that its consumers take from it: it would be limited by that
+element and would eat more or retain it more efficiently (compensatory
+feeding, Jochum et al. 2017), which this approach does not model, so
+\code{n_deficit} counts those consumers and \code{deficit} how much they lack. The
+package \emph{soilfoodwebs} (Buchkowski et al. 2023) changes their diets and
+efficiencies instead, following Buchkowski and Lindo (2021).
 }
 \section{Assumptions}{
 
@@ -168,9 +267,11 @@ The web is at steady state and its biomasses are those sampled. The
 masses and biomasses are wet mass, the currency of the metabolic
 intercepts (Brown et al. 2004), and every population has the metabolic
 rate of an individual of its mean mass (with sizes spread around the
-mean, the losses of a population differ from that). Fluxes are energy;
-other currencies (carbon, nutrients) would need the content of each
-resource and their own efficiencies.
+mean, the losses of a population differ from that). For carbon, nitrogen
+and phosphorus, the consumers keep their composition and eat what their
+energy demands, and all their production is taken by their consumers (no
+mortality other than predation), so a consumer without consumers
+mineralizes all it assimilates.
 }
 
 \examples{
@@ -185,21 +286,54 @@ fl
 # na_rm = TRUE: the realizations without a steady state are left out
 summarize_indicators(fl, indicators = c("total_flux", "herbivory", "detritivory"),
                      samples = example_samples, by = "treatment", na_rm = TRUE)
+# fluxes of carbon, nitrogen and phosphorus with the composition of the nodes
+fe <- calc_fluxes(draws, example_populations, temperature = 15, engine = "internal",
+                  composition = example_composition)
+summarize_indicators(fe, indicators = c("mineralization_nitrogen", "n_deficit_nitrogen"),
+                     samples = example_samples, by = "treatment", na_rm = TRUE)
 }
 \references{
 Amador Crespo P, Rico A (2026) \emph{bmassa}: Biomass of Aquatic Taxa from
-Abundances and Body Sizes. R package version 0.5.0.
+Abundances and Body Sizes. R package version 0.7.0.
 \url{https://github.com/STABLE-uv/bmassa}
+
+Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
+de Ruiter P, Brose U (2018) Energy flux: the link between multitrophic
+biodiversity and ecosystem functioning. \emph{Trends in Ecology & Evolution}
+33: 186-197. \doi{10.1016/j.tree.2017.12.007}
+
+Buchkowski RW, Barreto C, Lindo Z (2023) \emph{soilfoodwebs}: an R package for
+analyzing and simulating nutrient fluxes through food webs. \emph{European
+Journal of Soil Biology}. \doi{10.1016/j.ejsobi.2023.103556}
+
+Buchkowski RW, Lindo Z (2021) Stoichiometric and structural uncertainty
+in soil food web models. \emph{Functional Ecology}.
+\doi{10.1111/1365-2435.13706}
+
+de Ruiter PC, van Veen JA, Moore JC, Brussaard L, Hunt HW (1993)
+Calculation of nitrogen mineralization in soil food webs. \emph{Plant and Soil}
+157: 263-273. \doi{10.1007/BF00011055}
 
 Gauzens B, Barnes A, Giling DP, Hines J, Jochum M, Lefcheck JS, Rosenbaum
 B, Wang S, Brose U (2019) \emph{fluxweb}: an R package to easily estimate energy
 fluxes in food webs. \emph{Methods in Ecology and Evolution} 10: 270-279.
 \doi{10.1111/2041-210X.13109}
 
+Jochum M, Barnes AD, Ott D, Lang B, Klarner B, Farajallah A, Scheu S,
+Brose U (2017) Decreasing stoichiometric resource quality drives
+compensatory feeding across trophic levels in tropical litter
+invertebrate communities. \emph{The American Naturalist} 190: 131-143.
+\doi{10.1086/691790}
+
 Polazzo F, Hermann M, Crettaz-Minaglia M, Rico A (2023) Impacts of extreme
 climatic events on trophic network complexity and multidimensional
 stability. \emph{Ecology} 104: e3951. \doi{10.1002/ecy.3951}
+
+Vanni MJ, McIntyre PB (2016) Predicting nutrient excretion of aquatic
+animals with metabolic ecology and ecological stoichiometry: a global
+synthesis. \emph{Ecology} 97: 3460-3471. \doi{10.1002/ecy.1582}
 }
 \seealso{
-\code{\link[=flux_parameters]{flux_parameters()}}, \code{\link[=node_masses]{node_masses()}}, \code{\link[=summarize_indicators]{summarize_indicators()}}.
+\code{\link[=flux_parameters]{flux_parameters()}}, \code{\link[=node_masses]{node_masses()}}, \code{\link[=node_composition]{node_composition()}},
+\code{\link[=summarize_indicators]{summarize_indicators()}}.
 }

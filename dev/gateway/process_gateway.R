@@ -6,6 +6,15 @@
 # are taken from the Gray et al. (2015) and GloBI registries (by name, then
 # by genus or higher rank) or, for the rest, from the GBIF backbone (cached
 # in dev/gateway/gateway_taxonomy.csv, so that a new run needs no network).
+# A classification from the registries is taken only if its class is of the
+# kingdom expected from the metabolic type of GATEWAy (an invertebrate or a
+# vertebrate is not a plant, an alga, a fungus or a bacterium; a primary
+# producer is not an animal), as the classifications from GBIF are: the
+# GloBI registry classified "Oligochaeta" as the plant genus of that name
+# (Asteraceae), "Eucentrum" (for the rotifer Encentrum) as an orchid and
+# "Diceras" (a chrysophyte) as a bivalve (corrected in version 0.6.0). The
+# rows of the cache with source "manual" are corrections made by hand and are
+# used before any lookup.
 #
 # Left out:
 #   - Tuesday Lake (Jonsson et al. 2005), the independent test of the
@@ -75,7 +84,8 @@ query_name <- function(x) {
              Phaoniinae = "Muscidae", Cocconeia = "Cocconeis", Acnantidium = "Achnanthidium",
              Sephanodiscus = "Stephanodiscus", Aucalosira = "Aulacoseira", Illybius = "Ilybius",
              Scapaloberis = "Scapholeberis", Polypedellum = "Polypedilum",
-             Eukiefidrella = "Eukiefferiella", Zealolessica = "Zelolessica", Keriphyron = "Kephyrion")
+             Eukiefidrella = "Eukiefferiella", Zealolessica = "Zelolessica", Keriphyron = "Kephyrion",
+             Eucentrum = "Encentrum")
   w <- strsplit(q, " ", fixed = TRUE)
   vapply(w, function(v) {
     v <- v[nzchar(v)]
@@ -116,6 +126,41 @@ by_subfamily <- most_common(lk, "subfamily", c("family", "order", "class"))
 by_family <- most_common(lk, "family", c("order", "class"))
 by_order <- most_common(lk, "order", "class")
 known_class <- unique(stats::na.omit(lk$class))
+
+# Kingdom of a class (from its phylum, class_phylum), to check that a
+# classification from the registries fits the metabolic type of GATEWAy;
+# protists and classes of unknown phylum are not checked.
+phylum_kingdom <- c(
+  stats::setNames(rep("animal", 26L), c(
+    "Acanthocephala", "Annelida", "Arthropoda", "Brachiopoda", "Bryozoa", "Chaetognatha",
+    "Chordata", "Cnidaria", "Ctenophora", "Echinodermata", "Entoprocta", "Gastrotricha",
+    "Hemichordata", "Kinorhyncha", "Mollusca", "Nematoda", "Nematomorpha", "Nemertea",
+    "Phoronida", "Platyhelminthes", "Porifera", "Priapulida", "Rotifera", "Sipuncula",
+    "Tardigrada", "Xenacoelomorpha")),
+  stats::setNames(rep("plant", 13L), c(
+    "Anthocerotophyta", "Bacillariophyta", "Bryophyta", "Charophyta", "Chlorophyta",
+    "Cryptophyta", "Cyanobacteria", "Glaucophyta", "Haptophyta", "Marchantiophyta",
+    "Ochrophyta", "Rhodophyta", "Tracheophyta")),
+  stats::setNames(rep("fungus", 6L), c(
+    "Ascomycota", "Basidiomycota", "Chytridiomycota", "Glomeromycota", "Microsporidia",
+    "Mucoromycota")),
+  stats::setNames(rep("bacterium", 4L), c(
+    "Actinobacteria", "Bacteroidetes", "Firmicutes", "Proteobacteria"))
+)
+class_kingdom <- function(cl) {
+  cp <- rbind(class_phylum, data.frame(class = c("Copepoda", "Klebsormidiophyceae", "Cyanobacteriia"),
+                                       phylum = c("Arthropoda", "Charophyta", "Cyanobacteria")))
+  unname(phylum_kingdom[cp$phylum[match(cl, cp$class)]])
+}
+fits_type <- function(cl, type) {
+  k <- class_kingdom(cl)
+  if (is.na(k)) return(TRUE)
+  if (type %in% c("invertebrate", "ectotherm vertebrate", "endotherm vertebrate")) {
+    return(k == "animal")
+  }
+  if (type %in% "primary producer") return(k == "plant")
+  TRUE
+}
 
 # GBIF backbone for the rest (cached)
 cache <- if (file.exists(tax_file)) utils::read.csv(tax_file, stringsAsFactors = FALSE) else NULL
@@ -168,27 +213,42 @@ names_tab <- unique(data.frame(
 names_tab <- names_tab[!is.na(names_tab$name) & !duplicated(names_tab$name), ]
 names_tab$query <- query_name(names_tab$name)
 resolve <- function(name, query, type, level) {
+  i <- match(name, cache$name)
+  if (!is.na(i) && cache$source[i] %in% "manual") {
+    return(stats::setNames(as.character(unlist(cache[i, c(ranks, "source")])), c(ranks, "source")))
+  }
   for (n in unique(stats::na.omit(tolower(c(name, query))))) {
     i <- match(n, by_name$name)
-    if (!is.na(i)) return(c(unlist(by_name[i, ranks]), source = "registry"))
+    if (!is.na(i) && fits_type(by_name$class[i], type)) {
+      return(c(unlist(by_name[i, ranks]), source = "registry"))
+    }
   }
   if (is.na(query)) return(c(stats::setNames(rep(NA_character_, 5L), ranks), source = "none"))
   first <- sub(" .*", "", query)
   if (grepl(" ", query)) {
     i <- match(first, by_genus$genus)
-    if (!is.na(i)) return(c(unlist(by_genus[i, ranks]), source = "genus"))
+    if (!is.na(i) && fits_type(by_genus$class[i], type)) {
+      return(c(unlist(by_genus[i, ranks]), source = "genus"))
+    }
   }
   i <- match(first, by_subfamily$subfamily)
-  if (!is.na(i)) return(c(genus = NA, subfamily = first,
-                          unlist(by_subfamily[i, c("family", "order", "class")]), source = "subfamily"))
+  if (!is.na(i) && fits_type(by_subfamily$class[i], type)) {
+    return(c(genus = NA, subfamily = first, unlist(by_subfamily[i, c("family", "order", "class")]),
+             source = "subfamily"))
+  }
   i <- match(first, by_family$family)
-  if (!is.na(i)) return(c(genus = NA, subfamily = NA, unlist(by_family[i, c("family", "order", "class")]),
-                          source = "family"))
+  if (!is.na(i) && fits_type(by_family$class[i], type)) {
+    return(c(genus = NA, subfamily = NA, unlist(by_family[i, c("family", "order", "class")]),
+             source = "family"))
+  }
   i <- match(first, by_order$order)
-  if (!is.na(i)) return(c(genus = NA, subfamily = NA, family = NA, unlist(by_order[i, c("order", "class")]),
-                          source = "order"))
-  if (first %in% known_class) return(c(genus = NA, subfamily = NA, family = NA, order = NA, class = first,
-                                       source = "class"))
+  if (!is.na(i) && fits_type(by_order$class[i], type)) {
+    return(c(genus = NA, subfamily = NA, family = NA, unlist(by_order[i, c("order", "class")]),
+             source = "order"))
+  }
+  if (first %in% known_class && fits_type(first, type)) {
+    return(c(genus = NA, subfamily = NA, family = NA, order = NA, class = first, source = "class"))
+  }
   # names without a taxonomic level in GATEWAy (common names, such as the
   # local names of the fish of Lake Malawi, and groups such as zooplankton)
   # are left unresolved
@@ -203,11 +263,14 @@ res <- t(vapply(seq_len(nrow(names_tab)), function(k) {
   resolve(names_tab$name[k], names_tab$query[k], names_tab$type[k], names_tab$level[k])
 }, character(6)))
 tax <- cbind(names_tab[c("name", "query", "type", "level")], as.data.frame(res, stringsAsFactors = FALSE))
-# higher ranks missing in the source, from the lower ones
+# higher ranks missing in the source, from the lower ones (not in the rows
+# corrected by hand, and only from a classification of the expected kingdom)
 fill <- function(tax, from, lookup, cols) {
   i <- match(tax[[from]], lookup[[from]])
+  ok <- !is.na(i) & !tax$source %in% "manual" &
+    mapply(fits_type, lookup$class[i], tax$type, USE.NAMES = FALSE)
   for (cl in cols) {
-    miss <- is.na(tax[[cl]]) & !is.na(i)
+    miss <- is.na(tax[[cl]]) & ok
     tax[[cl]][miss] <- lookup[[cl]][i[miss]]
   }
   tax

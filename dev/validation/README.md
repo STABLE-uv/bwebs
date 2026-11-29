@@ -31,6 +31,15 @@ order. The times are those of a laptop with two cores (Ubuntu, R 4.3).
 | 17 | `data-raw/gateway.R <gateway_registry.rds>`, `data-raw/gray2015_gateway_calibration.R`, `data-raw/size_model.R <GATEWAy csv>` | steps 14 to 16 | `data/gateway.rda`, `data/gray2015_gateway_calibration.rda`, `data/size_model.rda` | ~15 min |
 | 18 | `evidence_amount.R <globi_registry.rds> gray`, `... both_all`, `... gray_gateway`, `... tuesday gray` (and the other two), then `... merge` (amount of evidence of the links and ordered classes; Tuesday Lake with the ordered classes) | steps 3, 11 and 17 | `evidence_amount.rds` | ~10 min per registry and ~20 min per registry for Tuesday Lake |
 | 19 | `data-raw/gray2015_calibration.R`, `data-raw/gray2015_globi_calibration.R <globi_registry.rds>`, `data-raw/gray2015_gateway_calibration.R` again (the bundled calibrations with the ordered classes) | step 18 | `data/gray2015_calibration.rda`, `data/gray2015_globi_calibration.rda`, `data/gray2015_gateway_calibration.rda` | ~15, ~25 and ~15 min |
+| 20 | `dev/gateway/update_taxonomy.R` (the corrected taxonomy of the cache in the bundled GATEWAy, without the source data; version 0.6.0), then `data-raw/gray2015_gateway_calibration.R` | steps 14 and 17 | `data/gateway.rda`, `data/gray2015_gateway_calibration.rda` | seconds, ~15 min |
+| 21 | `predators_profile.R gray`, `... gray_gateway`, then `... merge` (predators of the matching from the diet profiles) | step 20 | `predators_profile.rds` | ~11 min per registry |
+| 22 | `profile_prior.R gray`, `... gray_gateway`, then `... merge` (diet profiles in the link probabilities; the folder of `BWEBS_CV_CACHE` keeps the parts of the scores) | step 20 | `profile_prior.rds` | ~35 min per registry |
+| 23 | `profile_prior_tuesday.R gray`, `... gray_gateway`, then `... merge` (final test of the profiles in the probabilities on Tuesday Lake) | step 22 | `profile_prior_tuesday.rds` | ~30 min per registry |
+| 24 | `profile_fluxes_tuesday.R gray`, `... gray_gateway`, then `... merge` (preferences by the diet profiles in the fluxes: inferred against observed webs of Tuesday Lake) | step 23 (its calibrations, in `BWEBS_CV_CACHE`) | `profile_fluxes_tuesday.rds` | ~2 min per registry |
+| 25 | `size_calibration.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> gray`, `... gray_gateway`, then `... merge` (effect of predation and weights of the size term estimated by the calibration; curves of each fold from step 16) | step 16 (`size_gateway.rds`) | `size_calibration.rds` | ~50 min per registry |
+| 26 | `size_structure_tuesday.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder>` (structure of the webs inferred for Tuesday Lake with fixed and estimated weights of the size term, against the observed webs) | step 16 (`size_gateway.rds`, read by `size_calibration.R`) | `size_structure_tuesday.rds` | ~5 min |
+| 27 | `defaults_validation.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> gray`, `... gray_gateway`, `... gray_globi`, then `... merge` (the defaults of 0.6.0 together, against those of 0.5.0 and each change alone; masses of `validation_masses.R`) | steps 3 and 16 | `defaults_validation.rds` | ~8, ~9 and ~21 min |
+| 28 | `data-raw/gray2015_calibration.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder>`, `data-raw/gray2015_gateway_calibration.R` with the same files and `data-raw/gray2015_globi_calibration.R <globi_registry.rds>` with them (the bundled calibrations with the defaults of 0.6.0 and, with the masses of the taxa of the validation webs, the models of the size term) | steps 3, 20 and 27 | `data/gray2015_calibration.rda`, `data/gray2015_gateway_calibration.rda`, `data/gray2015_globi_calibration.rda` | ~100 min each (three at a time on two cores) |
 
 The validation scripts of steps 4 to 16 fit the free classes of evidence
 (`monotone = FALSE`), the model of those phases; the scripts of `data-raw/`
@@ -58,7 +67,7 @@ coefficients of the size term (`size_model`).
 ## R packages cited
 
 Amador Crespo P, Rico A (2026). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.4.0.
+Trophic Interactions. R package version 0.6.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Bates D, Mächler M, Bolker B, Walker S (2015). Fitting linear mixed-effects

@@ -7,13 +7,20 @@
 # populations of the same draw (biomasses and body masses, for example the
 # draws of bmassa), with metabolic losses from body mass and temperature
 # (Brown et al. 2004) and assimilation efficiencies by type of resource.
+# With the composition of the nodes (energy and carbon, nitrogen or phosphorus
+# per gram), the energy fluxes are converted into fluxes of those elements
+# with the content per joule of each resource, and the balance of each
+# consumer gives what it egests and mineralizes (de Ruiter et al. 1993;
+# Barnes et al. 2018).
 
 # Parameters -----------------------------------------------------------------------
 
 flux_metabolic_types <- c("unicellular", "invertebrate", "fish", "ectotherm_vertebrate",
                           "endotherm")
 flux_resource_types <- c("animal", "producer", "detritus")
+flux_elements <- c("carbon", "nitrogen", "phosphorus")
 boltzmann_ev <- 8.617333262e-5   # Boltzmann constant, eV K-1
+seconds_per_day <- 86400
 
 flux_parameter_set <- function(set) {
   metabolism <- data.frame(
@@ -75,13 +82,20 @@ flux_parameter_set <- function(set) {
 #' @param efficiencies `NULL` (default) or a vector of assimilation
 #'   efficiencies (in (0, 1]) named by type of resource (`"animal"`,
 #'   `"producer"`, `"detritus"`) that replace those of the set.
+#' @param element_efficiencies `NULL` (default) or a data frame with columns
+#'   `element` (`"carbon"`, `"nitrogen"` or `"phosphorus"`), `resource_type`
+#'   and `efficiency` (in (0, 1]; and optionally `source`), whose rows replace
+#'   the efficiencies with which the consumers assimilate that element from
+#'   that type of resource. By default every element is assimilated with the
+#'   efficiency of energy.
 #'
 #' @return An object of class `bwebs_flux_parameters`: a list with `set`,
 #'   `metabolism` (one row per metabolic type: `metabolic_type`,
 #'   `intercept`, `exponent`, `source`), `activation_energy`,
 #'   `activation_source`, `efficiencies` (`resource_type`, `efficiency`,
-#'   `source`) and `boltzmann`, the Boltzmann constant in eV
-#'   K\eqn{^{-1}}{^-1}.
+#'   `source`), `element_efficiencies` (`element`, `resource_type`,
+#'   `efficiency`, `source`; used by [calc_fluxes()] with `composition`) and
+#'   `boltzmann`, the Boltzmann constant in eV K\eqn{^{-1}}{^-1}.
 #'
 #' @details
 #' The metabolic rate per gram of wet mass of a population of mean individual
@@ -115,6 +129,12 @@ flux_parameter_set <- function(set) {
 #' 2017 give 0.545 for plants) and detritus 0.158 (Lang et al. 2017;
 #' Polazzo et al. 2023 give none).
 #'
+#' Efficiencies of carbon, nitrogen and phosphorus: those of energy unless
+#' `element_efficiencies` replaces them, as in the models that derive the
+#' mineralization of nitrogen from the fluxes of carbon (de Ruiter et al.
+#' 1993). Barnes et al. (2018) suggest scaling them with the stoichiometry of
+#' the resource where it is measured: give them here.
+#'
 #' Activation energy: 0.63 eV by default. Brown et al. (2004) estimated
 #' 0.69 eV as the common slope of all groups (Fig. 1A), the value of Polazzo
 #' et al. (2023), but corrected the rates for temperature with 0.63 eV, the
@@ -128,9 +148,18 @@ flux_parameter_set <- function(set) {
 #' temperature.
 #'
 #' @references
+#' Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
+#' de Ruiter P, Brose U (2018) Energy flux: the link between multitrophic
+#' biodiversity and ecosystem functioning. *Trends in Ecology & Evolution*
+#' 33: 186-197. \doi{10.1016/j.tree.2017.12.007}
+#'
 #' Brown JH, Gillooly JF, Allen AP, Savage VM, West GB (2004) Toward a
 #' metabolic theory of ecology. *Ecology* 85: 1771-1789.
 #' \doi{10.1890/03-9000}
+#'
+#' de Ruiter PC, van Veen JA, Moore JC, Brussaard L, Hunt HW (1993)
+#' Calculation of nitrogen mineralization in soil food webs. *Plant and Soil*
+#' 157: 263-273. \doi{10.1007/BF00011055}
 #'
 #' Gauzens B, Barnes A, Giling DP, Hines J, Jochum M, Lefcheck JS, Rosenbaum
 #' B, Wang S, Brose U (2019) *fluxweb*: an R package to easily estimate energy
@@ -158,8 +187,12 @@ flux_parameter_set <- function(set) {
 #' flux_parameters(metabolism = data.frame(metabolic_type = "invertebrate",
 #'                                         intercept = 17.17 + log(2), exponent = -0.29),
 #'                 efficiencies = c(detritus = 0.2))
+#' # nitrogen of detritus assimilated with an efficiency of its own
+#' flux_parameters(element_efficiencies = data.frame(element = "nitrogen",
+#'                                                   resource_type = "detritus",
+#'                                                   efficiency = 0.3))
 flux_parameters <- function(set = "brown_2004", metabolism = NULL, activation_energy = NULL,
-                            efficiencies = NULL) {
+                            efficiencies = NULL, element_efficiencies = NULL) {
   check_choice(set, c("brown_2004", "polazzo_2023"))
   p <- flux_parameter_set(set)
   if (!is.null(metabolism)) {
@@ -203,6 +236,37 @@ flux_parameters <- function(set = "brown_2004", metabolism = NULL, activation_en
     p$efficiencies$efficiency[i] <- unname(efficiencies)
     p$efficiencies$source[i] <- "user"
   }
+  n_types <- nrow(p$efficiencies)
+  ee <- data.frame(element = rep(flux_elements, each = n_types),
+                   resource_type = rep(p$efficiencies$resource_type, times = length(flux_elements)),
+                   efficiency = rep(p$efficiencies$efficiency, times = length(flux_elements)),
+                   source = "as energy", stringsAsFactors = FALSE)
+  if (!is.null(element_efficiencies)) {
+    check_data_frame(element_efficiencies, allow_empty = FALSE)
+    check_columns(element_efficiencies, c("element", "resource_type", "efficiency"),
+                  arg = "element_efficiencies")
+    check_numeric_column(element_efficiencies, "efficiency", lower = 0, upper = 1,
+                         include_lower = FALSE, arg = "element_efficiencies")
+    el <- as.character(element_efficiencies$element)
+    rt <- as.character(element_efficiencies$resource_type)
+    if (anyNA(el) || !all(el %in% flux_elements) || anyNA(rt) ||
+        !all(rt %in% flux_resource_types)) {
+      abort_input(sprintf(paste(
+        "`element_efficiencies` must have elements in %s and types of resource in %s."),
+        format_items(quote_items(flux_elements), max = Inf),
+        format_items(quote_items(flux_resource_types), max = Inf)))
+    }
+    check_unique_key(element_efficiencies, c("element", "resource_type"),
+                     arg = "element_efficiencies")
+    i <- match(paste(el, rt), paste(ee$element, ee$resource_type))
+    ee$efficiency[i] <- as.numeric(element_efficiencies$efficiency)
+    ee$source[i] <- if ("source" %in% names(element_efficiencies)) {
+      as.character(element_efficiencies$source)
+    } else {
+      "user"
+    }
+  }
+  p$element_efficiencies <- ee
   structure(c(list(set = set), p, list(boltzmann = boltzmann_ev)),
             class = "bwebs_flux_parameters")
 }
@@ -221,6 +285,15 @@ print.bwebs_flux_parameters <- function(x, ...) {
   e <- x$efficiencies
   cat(sprintf("  assimilation efficiencies: %s\n",
               paste(sprintf("%s %.3g", e$resource_type, e$efficiency), collapse = ", ")))
+  ee <- x$element_efficiencies
+  own <- !is.null(ee) & ee$source != "as energy"
+  if (!any(own)) {
+    cat("  carbon, nitrogen and phosphorus: assimilated with the efficiencies of energy\n")
+  } else {
+    cat(sprintf("  element efficiencies (others as energy): %s\n",
+                paste(sprintf("%s from %s %.3g", ee$element[own], ee$resource_type[own],
+                              ee$efficiency[own]), collapse = ", ")))
+  }
   invisible(x)
 }
 
@@ -471,7 +544,7 @@ population_n_draws <- function(sources) {
 #'
 #' @references
 #' Amador Crespo P, Rico A (2026) *bmassa*: Biomass of Aquatic Taxa from
-#' Abundances and Body Sizes. R package version 0.5.0.
+#' Abundances and Body Sizes. R package version 0.7.0.
 #' <https://github.com/STABLE-uv/bmassa>
 #'
 #' @seealso [calc_fluxes()], [sample_metawebs()].
@@ -514,21 +587,306 @@ node_masses <- function(x, populations, sample_col = "sample_id", node_col = "no
   if (is.na(available)) stats::setNames(out[, 1L], ids) else out
 }
 
+# Composition ----------------------------------------------------------------------
+
+composition_columns <- c("energy", flux_elements)
+energy_unit_J <- c(mJ = 1e-3, J = 1, kJ = 1e3, MJ = 1e6)
+
+# The composition of calc_fluxes(): one table or a list of tables with the
+# energy (J per g) and the content of carbon, nitrogen or phosphorus (mg per g)
+# of nodes, for every sample (without a sample column) or for each, and the
+# same in every draw (without a draw column) or for each. Each source gives
+# its columns, its number of draws (NA without draws) and `get(d)`: the node
+# (index in `ids`), sample (NULL for all) and values of its rows in draw d.
+composition_sources <- function(composition, ids, sample_col, node_col, draw_col,
+                                call = sys.call(-1)) {
+  single <- is.data.frame(composition)
+  sources <- if (single) list(composition) else composition
+  if (!is.list(sources) || length(sources) == 0L ||
+      !all(vapply(sources, is.data.frame, logical(1)))) {
+    abort_input("`composition` must be a data frame or a list of data frames.", call = call)
+  }
+  lapply(seq_along(sources), function(i) {
+    arg <- if (single) "composition" else sprintf("composition[[%d]]", i)
+    p <- sources[[i]]
+    check_data_frame(p, arg = arg, allow_empty = FALSE, call = call)
+    check_columns(p, c(node_col = node_col), arg = arg, call = call)
+    cols <- intersect(composition_columns, names(p))
+    if (!length(cols)) {
+      abort_input(sprintf("`%s` has none of the columns %s.", arg,
+                          format_items(quote_items(composition_columns), max = Inf)),
+                  call = call)
+    }
+    for (cl in cols) {
+      check_numeric_column(p, cl, lower = 0, include_lower = cl != "energy", allow_na = TRUE,
+                           arg = arg, call = call)
+    }
+    if ("energy" %in% cols && any(p$energy > 40000, na.rm = TRUE)) {
+      abort_input(sprintf(paste(
+        "Column 'energy' of `%s` has values above 40 000 J per g, more than pure lipid:",
+        "give the energy in J per g."), arg), call = call)
+    }
+    el <- intersect(flux_elements, cols)
+    if (length(el) && any(as.matrix(p[el]) > 1000, na.rm = TRUE)) {
+      abort_input(sprintf(paste(
+        "Columns %s of `%s` have contents above 1000 mg per g, more than the mass itself:",
+        "give them in mg per g."), format_items(quote_items(el), max = Inf), arg),
+        call = call)
+    }
+    node <- as.character(p[[node_col]])
+    if (anyNA(node)) {
+      abort_input(sprintf("Column '%s' of `%s` must not have missing values.", node_col, arg),
+                  call = call)
+    }
+    unknown <- setdiff(node, ids)
+    if (length(unknown)) {
+      abort_input(sprintf("`%s` has nodes that are not in the metaweb: %s.", arg,
+                          format_items(unknown)), call = call)
+    }
+    has_sample <- sample_col %in% names(p)
+    samp <- NULL
+    if (has_sample) {
+      samp <- as.character(p[[sample_col]])
+      if (anyNA(samp)) {
+        abort_input(sprintf("Column '%s' of `%s` must not have missing values.", sample_col,
+                            arg), call = call)
+      }
+    }
+    rows <- NULL
+    n_draws <- NA_integer_
+    has_draw <- draw_col %in% names(p)
+    if (has_draw) {
+      check_numeric_column(p, draw_col, lower = 1, whole_numbers = TRUE, arg = arg, call = call)
+      draw <- as.integer(p[[draw_col]])
+      n_draws <- max(draw)
+      rows <- split(seq_along(draw), factor(draw, levels = seq_len(n_draws)))
+      empty <- which(lengths(rows) == 0L)
+      if (length(empty)) {
+        abort_input(sprintf("`%s` has no rows for draws %s; give every draw from 1 to %d.", arg,
+                            format_items(empty), n_draws), call = call)
+      }
+    }
+    check_unique_key(p, c(if (has_sample) sample_col, node_col, if (has_draw) draw_col),
+                     arg = arg, call = call)
+    node <- match(node, ids)
+    values <- as.matrix(p[cols])
+    storage.mode(values) <- "double"
+    list(arg = arg, cols = cols, n_draws = n_draws,
+         get = function(d) {
+           r <- if (is.null(rows)) seq_along(node) else rows[[d]]
+           list(node = node[r], sample = if (has_sample) samp[r], values = values[r, , drop = FALSE])
+         })
+  })
+}
+
+# Composition of every node (rows) in every sample (columns) in draw d: one
+# matrix per column of `columns`, NA where no source gives it. Later sources
+# replace the values of earlier ones.
+composition_draw <- function(sources, d, samples, n_ids, columns) {
+  out <- lapply(columns, function(cl) matrix(NA_real_, n_ids, length(samples)))
+  names(out) <- columns
+  for (s in sources) {
+    g <- s$get(if (is.na(s$n_draws)) 1L else d)
+    for (cl in s$cols) {
+      v <- g$values[, cl]
+      ok <- !is.na(v)
+      if (is.null(g$sample)) {
+        if (any(ok)) out[[cl]][g$node[ok], ] <- v[ok]
+      } else {
+        si <- match(g$sample, samples)
+        ok <- ok & !is.na(si)
+        if (any(ok)) out[[cl]][cbind(g$node[ok], si[ok])] <- v[ok]
+      }
+    }
+  }
+  out
+}
+
+#' Composition of the nodes from estimates of bmassa
+#'
+#' `node_composition()` gives the energy and the content of carbon, nitrogen
+#' and phosphorus per gram of wet mass of every node in every sample, from
+#' estimates of *bmassa* (Amador Crespo and Rico 2026) of the same populations
+#' in several currencies. It is the `composition` of [calc_fluxes()], which
+#' converts the energy fluxes into fluxes of those elements.
+#'
+#' @param x A [build_metaweb()] or [sample_metawebs()] result: the nodes.
+#' @param estimates A list of estimates of *bmassa* of the same rows, one
+#'   `estimate_biomass()` and its `convert_currency()`: one in wet mass, one
+#'   in energy and one or more in carbon, nitrogen or phosphorus (in any
+#'   order).
+#' @param sample_col,node_col Columns of the abundance table of the estimates
+#'   with the sample and the node of every row.
+#'
+#' @return A data frame with one row per sample and node (ordered by sample
+#'   and node): the columns named by `sample_col` and `node_col`, `energy` (J
+#'   per g of wet mass), the contents `carbon`, `nitrogen` or `phosphorus`
+#'   (mg per g of wet mass) of the currencies given and `n_rows` (rows of the
+#'   estimates). A node gets `NA` in a currency when one of its rows has no
+#'   estimate in it (phytoplankton, for instance, had no nitrogen or
+#'   phosphorus before version 0.7.0 of *bmassa*): complete it with another
+#'   table in the `composition` of [calc_fluxes()].
+#'
+#' @details
+#' The content of a row is its median individual mass in the currency
+#' divided by its median wet mass, which is the median of the conversion
+#' factor of *bmassa* between the two; the composition of a node is the mean
+#' of its rows weighted by their median wet biomass (all its rows alike if
+#' none has a biomass). The uncertainty of the conversion factors is not
+#' included. To include it, give [calc_fluxes()] a composition with a column
+#' of draws: since version 0.7.0, `simulate()` of *bmassa* draws several
+#' currencies jointly (its argument `currency`), so the ratio of two
+#' currencies of a row in the same draw keeps the uncertainty of the factors;
+#' in simulations of each currency on its own the masses of the same draw are
+#' not paired, and their ratio would carry the uncertainty of the masses into
+#' the composition.
+#'
+#' @references
+#' Amador Crespo P, Rico A (2026) *bmassa*: Biomass of Aquatic Taxa from
+#' Abundances and Body Sizes. R package version 0.7.0.
+#' <https://github.com/STABLE-uv/bmassa>
+#'
+#' @seealso [calc_fluxes()], [node_masses()].
+#' @export
+#' @examples
+#' \dontrun{
+#' # with bmassa: an abundance table with the columns sample_id and node_id
+#' est <- bmassa::estimate_biomass(abundance, taxa, lengths)
+#' comp <- node_composition(draws, list(
+#'   est, bmassa::convert_currency(est, to = "energy"),
+#'   bmassa::convert_currency(est, to = "carbon"),
+#'   bmassa::convert_currency(est, to = "nitrogen"),
+#'   bmassa::convert_currency(est, to = "phosphorus")
+#' ))
+#' # the composition of phytoplankton and detritus, from measurements or the
+#' # literature, in another table
+#' sim <- simulate(est, nsim = 1000, seed = 1)
+#' fl <- calc_fluxes(draws, list(sim, basal_biomass), temperature = 20,
+#'                   composition = list(comp, basal_composition))
+#' }
+node_composition <- function(x, estimates, sample_col = "sample_id", node_col = "node_id") {
+  call <- sys.call()
+  if (!inherits(x, c("bwebs_draws", "bwebs_metaweb"))) {
+    abort_input("`x` must be created with build_metaweb() or sample_metawebs().")
+  }
+  check_string(sample_col)
+  check_string(node_col)
+  if (inherits(estimates, "bmassa_estimate") || !is.list(estimates) || length(estimates) < 3L) {
+    abort_input(paste(
+      "`estimates` must be a list of at least three estimates of bmassa of the same rows:",
+      "one in wet mass, one in energy and one or more in carbon, nitrogen or phosphorus."))
+  }
+  ids <- x$nodes$node_id
+  tabs <- lapply(seq_along(estimates), function(i) {
+    e <- estimates[[i]]
+    arg <- sprintf("estimates[[%d]]", i)
+    if (!inherits(e, "bmassa_estimate") || !is.data.frame(e$estimates)) {
+      abort_input(sprintf("`%s` must be an estimate of bmassa, not %s.", arg, describe_value(e)),
+                  call = call)
+    }
+    r <- e$estimates
+    check_columns(r, c(sample_col = sample_col, node_col = node_col), arg = paste0(arg, "$estimates"),
+                  call = call)
+    need <- c("abundance", "currency", "unit", "ind_median")
+    if (!all(need %in% names(r))) {
+      abort_input(sprintf("`%s$estimates` lacks the columns %s of an estimate of bmassa.", arg,
+                          format_items(quote_items(setdiff(need, names(r))), max = Inf)),
+                  call = call)
+    }
+    cur <- unique(stats::na.omit(as.character(r$currency)))
+    if (length(cur) != 1L || !cur %in% c("wet_mass", composition_columns)) {
+      abort_input(sprintf(paste(
+        "`%s` must be in one currency among wet mass, energy, carbon, nitrogen and phosphorus,",
+        "not %s."), arg, if (length(cur)) format_items(quote_items(cur)) else "none"),
+        call = call)
+    }
+    list(currency = cur, rows = r)
+  })
+  cur <- vapply(tabs, `[[`, character(1), "currency")
+  if (anyDuplicated(cur) || !all(c("wet_mass", "energy") %in% cur) ||
+      !any(flux_elements %in% cur)) {
+    abort_input(sprintf(paste(
+      "`estimates` must have one estimate in each currency, among them wet mass, energy and",
+      "at least one of carbon, nitrogen and phosphorus; they are in %s."),
+      format_items(quote_items(cur), max = Inf)))
+  }
+  ref <- tabs[[match("wet_mass", cur)]]$rows
+  samp <- as.character(ref[[sample_col]])
+  node <- as.character(ref[[node_col]])
+  for (t in tabs) {
+    if (nrow(t$rows) != nrow(ref) || !identical(as.character(t$rows[[sample_col]]), samp) ||
+        !identical(as.character(t$rows[[node_col]]), node)) {
+      abort_input(paste(
+        "The estimates must have the same rows in the same order: convert one estimate of",
+        "estimate_biomass() with convert_currency()."))
+    }
+  }
+  if (anyNA(samp) || anyNA(node)) {
+    abort_input(sprintf(paste(
+      "Columns '%s' and '%s' of the estimates must not have missing values: give every row of",
+      "the abundance table its sample and its node."), sample_col, node_col))
+  }
+  unknown <- setdiff(node, ids)
+  if (length(unknown)) {
+    abort_input(sprintf("The estimates have nodes that are not in the metaweb: %s.",
+                        format_items(unknown)))
+  }
+  # median individual mass of every row in every currency, in g, J or mg
+  value <- function(t, factors, scale) {
+    r <- t$rows
+    f <- unname(factors[as.character(r$unit)])
+    est <- !is.na(r$currency) & !is.na(r$ind_median)
+    if (any(est & is.na(f))) {
+      abort_input(sprintf("Units not recognised in the estimates in %s: %s.", t$currency,
+                          format_items(unique(r$unit[est & is.na(f)]))), call = call)
+    }
+    ifelse(est, as.numeric(r$ind_median) * f / scale, NA_real_)
+  }
+  wet <- value(tabs[[match("wet_mass", cur)]], mass_unit_g, 1)
+  wanted <- intersect(composition_columns, cur)
+  content <- lapply(wanted, function(cl) {
+    t <- tabs[[match(cl, cur)]]
+    v <- if (cl == "energy") value(t, energy_unit_J, 1) else value(t, mass_unit_g, 1e-3)
+    v / wet
+  })
+  names(content) <- wanted
+  weight <- as.numeric(ref$abundance) * wet
+  key <- paste(samp, node, sep = "\r")
+  first <- !duplicated(key)
+  groups <- split(seq_along(key), factor(key, levels = key[first]))
+  out <- data.frame(samp[first], node[first], stringsAsFactors = FALSE)
+  names(out) <- c(sample_col, node_col)
+  for (cl in wanted) {
+    out[[cl]] <- vapply(groups, function(g) {
+      w <- weight[g]
+      use <- !is.na(w) & w > 0
+      if (!any(use)) {
+        use <- rep(TRUE, length(g))
+        w <- rep(1, length(g))
+      }
+      v <- content[[cl]][g][use]
+      if (anyNA(v)) NA_real_ else sum(w[use] * v) / sum(w[use])
+    }, numeric(1), USE.NAMES = FALSE)
+  }
+  out$n_rows <- lengths(groups, use.names = FALSE)
+  out <- out[order(out[[sample_col]], out[[node_col]], method = "radix"), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
 # Steady-state fluxes ----------------------------------------------------------------
 
 # Fluxes of the food-web energetics approach with efficiencies defined by the
 # resource (Gauzens et al. 2019, eq. 6): F = (diag(W'e + b) - W)^-1 X, where W
 # holds the preferences of each consumer for its resources (the columns of
-# `A`, scaled by the biomass of the resources if `scale`, summing to 1), e the
-# efficiencies of the resources, b is 1 for the nodes without resources and X
-# the losses; the flux from i to j is W[i, j] F[j]. NULL when the system is
-# singular or has no non-negative solution.
-flux_matrix_internal <- function(A, biomass, losses, efficiency, scale = TRUE) {
-  W <- A
-  if (scale) W <- W * biomass
+# `A`, scaled by the biomass of the resources if `scale`, summing to 1; or
+# given, as those of the diet profiles), e the efficiencies of the resources,
+# b is 1 for the nodes without resources and X the losses; the flux from i to
+# j is W[i, j] F[j]. NULL when the system is singular or has no non-negative
+# solution.
+flux_matrix_internal <- function(A, biomass, losses, efficiency, scale = TRUE, W = NULL) {
   consumer <- colSums(A) > 0
-  W[, consumer] <- W[, consumer, drop = FALSE] /
-    rep(colSums(W)[consumer], each = nrow(W))
+  if (is.null(W)) W <- preference_matrix(A, biomass, scale)
   M <- -W
   diag(M) <- diag(M) + as.vector(crossprod(W, efficiency)) + as.numeric(!consumer)
   Fv <- tryCatch(solve(M, losses), error = function(e) NULL)
@@ -538,16 +896,106 @@ flux_matrix_internal <- function(A, biomass, losses, efficiency, scale = TRUE) {
   W * rep(pmax(Fv, 0), each = nrow(W))
 }
 
-flux_matrix_fluxweb <- function(A, biomass, losses, efficiency, scale = TRUE) {
+flux_matrix_fluxweb <- function(A, biomass, losses, efficiency, scale = TRUE, W = NULL) {
+  # with given preferences, fluxweb takes them as the weights of the links
+  mat <- if (is.null(W)) A else W
   out <- tryCatch(
-    fluxweb::fluxing(A, biomasses = as.numeric(biomass), losses = as.numeric(losses),
-                     efficiencies = as.numeric(efficiency), bioms.prefs = scale,
+    fluxweb::fluxing(mat, biomasses = as.numeric(biomass), losses = as.numeric(losses),
+                     efficiencies = as.numeric(efficiency),
+                     bioms.prefs = if (is.null(W)) scale else FALSE,
                      bioms.losses = FALSE, ef.level = "prey"),
     error = function(e) NULL
   )
   if (is.null(out)) return(NULL)
   out <- unname(as.matrix(out))
   dimnames(out) <- dimnames(A)
+  out
+}
+
+# Preferences of the consumers for their resources (columns of `A`,
+# resources x consumers): in proportion to the biomass of the resources if
+# `scale`, otherwise equal, summing to 1.
+preference_matrix <- function(A, biomass, scale = TRUE) {
+  W <- A
+  if (scale) W <- W * biomass
+  consumer <- colSums(A) > 0
+  W[, consumer] <- W[, consumer, drop = FALSE] /
+    rep(colSums(W)[consumer], each = nrow(W))
+  W
+}
+
+# Preferences by the diet profiles (preferences = "profile" of calc_fluxes()):
+# the intake of consumer j is split between the types of resource of its
+# profile (shares S[j, ], a matrix nodes x diet_types, NA without a profile)
+# in proportion to their shares, over the types of its resources in the web
+# (`type`: index of the type of every node in diet_types), and within a type
+# in proportion to the biomass of the resources. A consumer without a profile,
+# or whose profile has no share on any type of its resources, splits its
+# intake by biomass; attribute "fallback": those consumers; attribute
+# "coverage": the share of the profile of every consumer that the types of
+# its resources make up (NA for the other nodes and the consumers without a
+# profile).
+profile_preference_matrix <- function(A, biomass, type, S) {
+  n <- nrow(A)
+  AB <- A * biomass
+  Tm <- matrix(0, n, length(diet_types))
+  Tm[cbind(seq_len(n), type)] <- 1
+  Bt <- crossprod(Tm, AB)
+  Sh <- t(S)
+  Sh[is.na(Sh)] <- 0
+  Sh <- Sh * (Bt > 0)
+  D <- colSums(Sh)
+  consumer <- colSums(A) > 0
+  fallback <- consumer & D <= 0
+  coverage <- ifelse(consumer & !is.na(S[, 1L]), D, NA_real_)
+  Sh <- Sh / rep(ifelse(D > 0, D, 1), each = nrow(Sh))
+  R <- ifelse(Bt > 0, Sh / Bt, 0)
+  W <- AB * R[type, , drop = FALSE]
+  if (any(fallback)) {
+    W[, fallback] <- AB[, fallback, drop = FALSE] /
+      rep(colSums(AB)[fallback], each = n)
+  }
+  dimnames(W) <- dimnames(A)
+  attr(W, "fallback") <- fallback
+  attr(W, "coverage") <- coverage
+  W
+}
+
+# Shares of the diet profiles of the nodes `ids` (a matrix nodes x
+# diet_types, NA for the nodes without a profile) from a diet_profiles()
+# result, for preferences = "profile".
+profile_share_matrix <- function(profiles, ids, call = sys.call(-1)) {
+  if (!inherits(profiles, "bwebs_profiles") || is.null(profiles$nodes)) {
+    abort_input(paste(
+      "With preferences = \"profile\", `profiles` must be the result of diet_profiles() with",
+      "the nodes of `x` (for example diet_profiles(registry, metaweb))."
+    ), call = call)
+  }
+  pn <- profiles$nodes
+  i <- match(ids, pn$node_id)
+  if (all(is.na(i))) {
+    abort_input("`profiles` has none of the nodes of `x`; compute them with its nodes.",
+                call = call)
+  }
+  S <- matrix(NA_real_, length(ids), length(diet_types), dimnames = list(ids, diet_types))
+  ok <- !is.na(i)
+  S[ok, ] <- as.matrix(pn[i[ok], diet_types])
+  S
+}
+
+# Diet types of the nodes for preferences = "profile": node_diet_types(), with
+# the group of the types given in `resource_types` (animal; a plant for
+# "producer"; detritus or a microbe for "detritus").
+flux_diet_types <- function(nodes, resource_types = NULL) {
+  out <- node_diet_types(nodes)
+  if (!is.null(resource_types)) {
+    nm <- names(resource_types)
+    cur <- out[nm]
+    group <- unname(diet_group_of[cur])
+    wanted <- c(animal = "animal", producer = "plant", detritus = "detritus")[resource_types]
+    keep <- group == wanted
+    out[nm[!keep]] <- unname(resource_types[!keep])
+  }
   out
 }
 
@@ -617,15 +1065,41 @@ realization_adjacency <- function(x, d) {
 #' @param resource_types `NULL` (default) or a vector named by `node_id` with
 #'   the type of resource of nodes (`"animal"`, `"producer"` or
 #'   `"detritus"`), replacing the default given by their role.
+#' @param composition `NULL` (default: energy fluxes only) or the composition
+#'   of the nodes, to convert the energy fluxes into fluxes of carbon,
+#'   nitrogen and phosphorus (see Details): a data frame, or a list of them in
+#'   which later tables replace the values of earlier ones (so that measured
+#'   values can complete or replace those of [node_composition()]), with the
+#'   node, the column `energy` (**J per g**) and one or more of the columns
+#'   `carbon`, `nitrogen` and `phosphorus` (**mg per g**), all per gram of the
+#'   same mass: wet mass for animals and, for producers and detritus, any
+#'   mass, as only the content per joule is used. Optionally the sample
+#'   (without it, the same composition in every sample) and the draw
+#'   (without it, the same in every realization). Every node of a web needs
+#'   its energy and the content of each element.
 #' @param sample_col,node_col,draw_col,biomass_col,mass_col Columns of the
-#'   populations (the draw and mass columns may be absent).
+#'   populations and of the composition (the draw and mass columns may be
+#'   absent).
 #' @param temperature_col Column of the temperature in `temperature`.
 #' @param permanent Nodes present in every sample (for example detritus);
-#'   with `preferences = "biomass"` they still need a biomass in every
-#'   sample.
-#' @param preferences `"biomass"` (default): a consumer takes from each of
-#'   its resources in proportion to the biomass of the resource
-#'   (`bioms.prefs = TRUE` of *fluxweb*); `"equal"`: in equal parts.
+#'   with `preferences = "biomass"` or `"profile"` they still need a biomass
+#'   in every sample.
+#' @param preferences How a consumer splits its intake between its
+#'   resources: `"profile"`, between the types of resource (animals,
+#'   producers, macrophytes, microbes and detritus) as its diet profile
+#'   (`profiles`), and within a type in proportion to the biomass of the
+#'   resources (see Details); `"biomass"`, in proportion to the biomass of
+#'   each resource (`bioms.prefs = TRUE` of *fluxweb*; the default before
+#'   0.6.0); `"equal"`, in equal parts. `NULL` (default): `"profile"` when
+#'   there are diet profiles (`profiles`, or those of `x`, as with the
+#'   default rule of [matching_rule()]), otherwise `"biomass"`.
+#' @param profiles With `preferences = "profile"`, the diet profiles of the
+#'   nodes of `x`: a [diet_profiles()] result computed with its nodes or its
+#'   metaweb (for example `diet_profiles(registry, metaweb, manual_profiles =
+#'   table)`). `NULL` (default) takes those of `x` when it has them: a
+#'   metaweb built, or draws sampled from a metaweb built, with
+#'   `predator_from = "profile"` or the profiles in the probabilities, as with
+#'   the default rule of [matching_rule()].
 #' @param na_rm If `FALSE` (default), a sample with a missing biomass or a
 #'   consumer without a mass gets no fluxes (`status = "missing_values"`).
 #'   If `TRUE`, the nodes with missing values are left out of that sample
@@ -650,21 +1124,42 @@ realization_adjacency <- function(x, d) {
 #'     animals), `metabolism` (the losses of the consumers), `n_unsupported`
 #'     and `biomass_unsupported` (consumers left out because no path of
 #'     links reaches them from a producer or detritus in that realization,
-#'     and their biomass) and `status` (`"ok"`; `"no_links"`, all fluxes 0;
-#'     `"unsolved"`, fluxes `NA`, when the web of that realization has no
-#'     steady state, see Details; `"missing_values"`);
+#'     and their biomass), with `preferences = "profile"` `n_fallback`
+#'     (consumers whose intake was split by biomass, because they have no
+#'     profile or their profile has no share on the types of their resources
+#'     in that web) and `profile_coverage` (the mean over the consumers with a
+#'     profile of the share of their profile that the types of their
+#'     resources in the web make up), and `status` (`"ok"`; `"no_links"`, all
+#'     fluxes 0; `"unsolved"`, fluxes `NA`, when the web of that realization
+#'     has no steady state, see Details; `"missing_values"`);
 #'   * `nodes` (with `node_fluxes = TRUE`, otherwise `NULL`): `draw`,
 #'     `sample_id`, `node_id`, `biomass`, `losses`, `intake` (fluxes from its
-#'     resources), `consumed` (fluxes to its consumers) and `supported`;
+#'     resources), `consumed` (fluxes to its consumers), `supported` and, with
+#'     `preferences = "profile"`, `profile_coverage` (of each consumer);
 #'   * `links` (with `link_fluxes = TRUE`, otherwise `NULL`): `draw`,
 #'     `sample_id`, `resource`, `consumer` and `flux`;
 #'   * `node_types`: the type of resource, metabolic type and efficiency (as
-#'     a resource) of every node;
-#'   * `settings`: the parameters, the engine, the preferences, the units
-#'     and the settings of `x`.
+#'     a resource) of every node, and with `composition` its efficiency for
+#'     each element (`efficiency_carbon`, ...);
+#'   * `settings`: the parameters, the engine, the preferences (with
+#'     `"profile"`, also the consumers without a profile, `without_profile`),
+#'     the units, the elements and the settings of `x`.
+#'
+#'   With `composition`, for each element given (columns ending in
+#'   `_carbon`, `_nitrogen` or `_phosphorus`), `values` also has
+#'   `total_flux`, `herbivory`, `detritivory` and `carnivory` of the element,
+#'   `egestion` (ingested and not assimilated, which goes to detritus) and
+#'   `mineralization` (assimilated and not taken by their consumers) summed
+#'   over the consumers, `deficit` (the negative mineralizations, as a
+#'   positive amount) and `n_deficit` (consumers with a negative
+#'   mineralization; see Details); `nodes` has the `intake_`, `egestion_`,
+#'   `consumed_` and `mineralization_` of each element (`NA` for producers and
+#'   detritus), and `links` its `flux_`. Webs with a node without its
+#'   composition get `NA` in that element (with a warning).
 #'
 #'   The fluxes and the losses are in W (J s\eqn{^{-1}}{^-1}) per unit of
-#'   the sampling basis of the biomasses.
+#'   the sampling basis of the biomasses, and the fluxes of elements in mg
+#'   d\eqn{^{-1}}{^-1} per unit of the sampling basis.
 #'
 #' @details
 #' Losses: the metabolic rate per gram of each population
@@ -674,6 +1169,28 @@ realization_adjacency <- function(x, d) {
 #' fluxes from them are set by their consumers. Efficiencies depend on the
 #' resource (`ef.level = "prey"` of *fluxweb*), so an omnivore
 #' assimilates animals and algae with different efficiencies.
+#'
+#' Preferences by the diet profiles (`preferences = "profile"`). Consumer
+#' \eqn{j} splits its intake between the types \eqn{t} of its resources in
+#' the web in proportion to the shares \eqn{s_{jt}}{s[j, t]} of its profile,
+#' renormalised over those types, and within a type in proportion to the
+#' biomass of the resources:
+#' \deqn{W_{ij} = \frac{s_{j t(i)}}{\sum_{t \in T_j} s_{jt}}
+#' \frac{B_i}{\sum_{k \in R_j : t(k) = t(i)} B_k},}{W[i, j] = s[j, t(i)] /
+#' sum(s[j, t] for t in T_j) * B[i] / sum(B[k] for k in R_j of type t(i)),}
+#' where \eqn{R_j} are the resources of \eqn{j} in the web, \eqn{T_j} their
+#' types and \eqn{t(i)} the type of resource \eqn{i}. A consumer of
+#' algae and detritus with links to many animals thus takes from the animals
+#' only the share of animals of its profile, and the biomass of the basal
+#' nodes only matters between nodes of the same type. A consumer whose
+#' resources in the web are only of types that its profile does not record
+#' (or without a profile) splits its intake by biomass (`n_fallback`); one
+#' whose resources cover a small part of its profile (`profile_coverage`)
+#' takes all its intake from them. The types of the nodes are those of
+#' [check_diets()]; `resource_types` changes them within their group
+#' (animal; producer or macrophyte; detritus or microbe). With `engine =
+#' "fluxweb"`, the preferences are given to *fluxweb* as the weights of the
+#' links (`bioms.prefs = FALSE`).
 #'
 #' The web of a sample in a realization has the nodes with a positive
 #' biomass (and the `permanent` ones) and the links of the realization among
@@ -693,30 +1210,88 @@ realization_adjacency <- function(x, d) {
 #' realizations measures how many sampled webs are energetically
 #' implausible; `summarize_indicators(na_rm = TRUE)` summarises the others.
 #'
+#' Carbon, nitrogen and phosphorus. Solving the balance of the energetics
+#' approach in each element on its own would give each consumer a different
+#' intake of the same resource in each element, whereas it eats the
+#' resource with all its elements. The fluxes are therefore solved in energy
+#' and converted with the content per joule of each resource (Barnes et al.
+#' 2018): with the content \eqn{c_i} (mg per g) and the energy \eqn{E_i} (J
+#' per g) of resource \eqn{i}, the flux of the element from \eqn{i} to
+#' \eqn{j} is \eqn{F^X_{ij} = 86400 F_{ij} c_i / E_i}{FX[i, j] = 86400 F[i,
+#' j] c[i] / E[i]} mg per day. Consumer \eqn{j} assimilates
+#' \eqn{\sum_i a_i F^X_{ij}}{sum(a[i] FX[i, j])}, with the efficiencies of
+#' that element (`element_efficiencies` of [flux_parameters()], by default
+#' those of energy), egests the rest, and mineralizes what it assimilates
+#' and its consumers do not take:
+#' \deqn{M^X_j = \sum_i a_i F^X_{ij} - \sum_k F^X_{jk}}{
+#' MX[j] = sum(a[i] FX[i, j]) - sum(FX[j, k])}
+#' respiration (and dissolved carbon) for carbon, excretion for nitrogen and
+#' phosphorus, as nitrogen mineralization is derived from the fluxes of
+#' carbon in soil food webs (de Ruiter et al. 1993). The excretion predicted
+#' this way can be compared with measured rates or allometric models of
+#' excretion (Vanni and McIntyre 2016). A negative \eqn{M^X_j}{MX[j]} means
+#' that what the consumer eats to cover its energy does not supply the
+#' element that its consumers take from it: it would be limited by that
+#' element and would eat more or retain it more efficiently (compensatory
+#' feeding, Jochum et al. 2017), which this approach does not model, so
+#' `n_deficit` counts those consumers and `deficit` how much they lack. The
+#' package *soilfoodwebs* (Buchkowski et al. 2023) changes their diets and
+#' efficiencies instead, following Buchkowski and Lindo (2021).
+#'
 #' @section Assumptions:
 #' The web is at steady state and its biomasses are those sampled. The
 #' masses and biomasses are wet mass, the currency of the metabolic
 #' intercepts (Brown et al. 2004), and every population has the metabolic
 #' rate of an individual of its mean mass (with sizes spread around the
-#' mean, the losses of a population differ from that). Fluxes are energy;
-#' other currencies (carbon, nutrients) would need the content of each
-#' resource and their own efficiencies.
+#' mean, the losses of a population differ from that). For carbon, nitrogen
+#' and phosphorus, the consumers keep their composition and eat what their
+#' energy demands, and all their production is taken by their consumers (no
+#' mortality other than predation), so a consumer without consumers
+#' mineralizes all it assimilates.
 #'
 #' @references
 #' Amador Crespo P, Rico A (2026) *bmassa*: Biomass of Aquatic Taxa from
-#' Abundances and Body Sizes. R package version 0.5.0.
+#' Abundances and Body Sizes. R package version 0.7.0.
 #' <https://github.com/STABLE-uv/bmassa>
+#'
+#' Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
+#' de Ruiter P, Brose U (2018) Energy flux: the link between multitrophic
+#' biodiversity and ecosystem functioning. *Trends in Ecology & Evolution*
+#' 33: 186-197. \doi{10.1016/j.tree.2017.12.007}
+#'
+#' Buchkowski RW, Barreto C, Lindo Z (2023) *soilfoodwebs*: an R package for
+#' analyzing and simulating nutrient fluxes through food webs. *European
+#' Journal of Soil Biology*. \doi{10.1016/j.ejsobi.2023.103556}
+#'
+#' Buchkowski RW, Lindo Z (2021) Stoichiometric and structural uncertainty
+#' in soil food web models. *Functional Ecology*.
+#' \doi{10.1111/1365-2435.13706}
+#'
+#' de Ruiter PC, van Veen JA, Moore JC, Brussaard L, Hunt HW (1993)
+#' Calculation of nitrogen mineralization in soil food webs. *Plant and Soil*
+#' 157: 263-273. \doi{10.1007/BF00011055}
 #'
 #' Gauzens B, Barnes A, Giling DP, Hines J, Jochum M, Lefcheck JS, Rosenbaum
 #' B, Wang S, Brose U (2019) *fluxweb*: an R package to easily estimate energy
 #' fluxes in food webs. *Methods in Ecology and Evolution* 10: 270-279.
 #' \doi{10.1111/2041-210X.13109}
 #'
+#' Jochum M, Barnes AD, Ott D, Lang B, Klarner B, Farajallah A, Scheu S,
+#' Brose U (2017) Decreasing stoichiometric resource quality drives
+#' compensatory feeding across trophic levels in tropical litter
+#' invertebrate communities. *The American Naturalist* 190: 131-143.
+#' \doi{10.1086/691790}
+#'
 #' Polazzo F, Hermann M, Crettaz-Minaglia M, Rico A (2023) Impacts of extreme
 #' climatic events on trophic network complexity and multidimensional
 #' stability. *Ecology* 104: e3951. \doi{10.1002/ecy.3951}
 #'
-#' @seealso [flux_parameters()], [node_masses()], [summarize_indicators()].
+#' Vanni MJ, McIntyre PB (2016) Predicting nutrient excretion of aquatic
+#' animals with metabolic ecology and ecological stoichiometry: a global
+#' synthesis. *Ecology* 97: 3460-3471. \doi{10.1002/ecy.1582}
+#'
+#' @seealso [flux_parameters()], [node_masses()], [node_composition()],
+#'   [summarize_indicators()].
 #' @export
 #' @examples
 #' nodes <- prepare_nodes(example_taxa)
@@ -730,13 +1305,19 @@ realization_adjacency <- function(x, d) {
 #' # na_rm = TRUE: the realizations without a steady state are left out
 #' summarize_indicators(fl, indicators = c("total_flux", "herbivory", "detritivory"),
 #'                      samples = example_samples, by = "treatment", na_rm = TRUE)
+#' # fluxes of carbon, nitrogen and phosphorus with the composition of the nodes
+#' fe <- calc_fluxes(draws, example_populations, temperature = 15, engine = "internal",
+#'                   composition = example_composition)
+#' summarize_indicators(fe, indicators = c("mineralization_nitrogen", "n_deficit_nitrogen"),
+#'                      samples = example_samples, by = "treatment", na_rm = TRUE)
 calc_fluxes <- function(x, populations, temperature, parameters = flux_parameters(),
-                        metabolic_types = NULL, resource_types = NULL,
+                        metabolic_types = NULL, resource_types = NULL, composition = NULL,
                         sample_col = "sample_id", node_col = "node_id", draw_col = "draw",
                         biomass_col = "biomass", mass_col = "mass",
                         temperature_col = "temperature", permanent = character(0),
-                        preferences = "biomass", na_rm = FALSE, engine = "fluxweb",
-                        node_fluxes = FALSE, link_fluxes = FALSE, quiet = TRUE) {
+                        preferences = NULL, profiles = NULL, na_rm = FALSE,
+                        engine = "fluxweb", node_fluxes = FALSE, link_fluxes = FALSE,
+                        quiet = TRUE) {
   if (!inherits(x, c("bwebs_draws", "bwebs_metaweb"))) {
     abort_input("`x` must be created with sample_metawebs() or build_metaweb().")
   }
@@ -747,7 +1328,11 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
               "temperature_col")) {
     check_string(get(a), arg = a)
   }
-  check_choice(preferences, c("biomass", "equal"))
+  if (is.null(preferences)) {
+    preferences <- if (!is.null(profiles) || !is.null(x$profiles)) "profile" else "biomass"
+  } else {
+    check_choice(preferences, c("biomass", "equal", "profile"))
+  }
   check_flag(na_rm)
   check_choice(engine, c("fluxweb", "internal"))
   check_flag(node_fluxes)
@@ -758,6 +1343,7 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
   }
   ids <- x$nodes$node_id
   role <- x$nodes$role
+  n_ids <- length(ids)
   if (!is.character(permanent) || anyNA(permanent) || length(setdiff(permanent, ids))) {
     abort_input(sprintf("`permanent` must contain node identifiers of the metaweb; unknown: %s.",
                         format_items(setdiff(permanent, ids))))
@@ -789,6 +1375,48 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
   efficiency <- parameters$efficiencies$efficiency[
     match(types$resource, parameters$efficiencies$resource_type)
   ]
+  # diet profiles of the consumers, for preferences = "profile"
+  by_profile <- preferences == "profile"
+  if (by_profile) {
+    if (is.null(profiles)) profiles <- x$profiles
+    if (is.null(profiles)) {
+      abort_input(paste(
+        "With preferences = \"profile\", give the diet profiles of the nodes of `x`:",
+        "`profiles = diet_profiles(registry, metaweb)` (the metaweb of the draws)."
+      ))
+    }
+    shares <- profile_share_matrix(profiles, ids)
+    shares[role != "consumer", ] <- NA_real_
+    dtype <- match(flux_diet_types(x$nodes, resource_types), diet_types)
+  } else if (!is.null(profiles)) {
+    abort_input("`profiles` is only used with preferences = \"profile\".")
+  }
+
+  # composition of the nodes: energy (J per g) and elements (mg per g)
+  use_comp <- !is.null(composition)
+  elements <- character(0)
+  if (use_comp) {
+    comp_sources <- composition_sources(composition, ids, sample_col, node_col, draw_col)
+    comp_cols <- unique(unlist(lapply(comp_sources, `[[`, "cols"), use.names = FALSE))
+    if (!"energy" %in% comp_cols) {
+      abort_input(paste(
+        "`composition` lacks the column 'energy' (J per g): the energy of each node converts",
+        "the energy fluxes into fluxes of its elements."))
+    }
+    elements <- intersect(flux_elements, comp_cols)
+    if (!length(elements)) {
+      abort_input(paste(
+        "`composition` has no element: give at least one of the columns 'carbon', 'nitrogen'",
+        "and 'phosphorus' (mg per g)."))
+    }
+    comp_cols <- c("energy", elements)
+    ee <- parameters$element_efficiencies
+    eff_el <- matrix(vapply(elements, function(el) {
+      if (is.null(ee)) return(efficiency)
+      e <- ee[ee$element == el, , drop = FALSE]
+      e$efficiency[match(types$resource, e$resource_type)]
+    }, numeric(n_ids)), nrow = n_ids, dimnames = list(NULL, elements))
+  }
 
   # populations and realizations
   sources <- population_sources(populations, ids, sample_col, node_col, draw_col, biomass_col,
@@ -811,10 +1439,25 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
     n_real <- 1L
     labels <- 0L
   }
+  comp_draws <- FALSE
+  if (use_comp) {
+    comp_available <- population_n_draws(comp_sources)
+    comp_draws <- !is.na(comp_available)
+    if (comp_draws && identical(labels, 0L)) {
+      abort_input(paste(
+        "`composition` has draws, but there is one web per sample (a metaweb with populations",
+        "without draws): give the composition without draws, or the populations with draws."))
+    }
+    if (comp_draws && comp_available < n_real) {
+      abort_input(sprintf(paste(
+        "`composition` has %d draws and the fluxes have %d realizations: give at least as many",
+        "draws of the composition (or none, for the same composition in every realization)."),
+        comp_available, n_real))
+    }
+  }
   samples <- sort(unique(unlist(lapply(sources, `[[`, "samples"), use.names = FALSE)),
                   method = "radix")
   n_s <- length(samples)
-  n_ids <- length(ids)
 
   # temperature of each sample (degrees C)
   temp <- if (is.numeric(temperature) && length(temperature) == 1L) {
@@ -840,14 +1483,26 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
   rtype <- unname(types$resource)
   mtype <- unname(types$metabolic)
   scale <- preferences == "biomass"
+  needs_biomass <- preferences %in% c("biomass", "profile")
   solve_flux <- if (engine == "fluxweb") flux_matrix_fluxweb else flux_matrix_internal
   n_out <- n_real * n_s
-  v_present <- v_missing <- v_links <- v_uns <- integer(n_out)
+  v_present <- v_missing <- v_links <- v_uns <- v_fb <- integer(n_out)
+  v_cov <- rep(NA_real_, n_out)
   v_total <- v_herb <- v_detr <- v_carn <- v_met <- v_buns <- numeric(n_out)
   v_status <- character(n_out)
   nd_rows <- if (node_fluxes) vector("list", n_out)
   lk_rows <- if (link_fluxes) vector("list", n_out)
   adj <- if (!inherits(x, "bwebs_draws")) realization_adjacency(x, 1L)
+  el_cols <- c("total_flux", "herbivory", "detritivory", "carnivory", "egestion",
+               "mineralization", "deficit", "n_deficit")
+  el_vals <- lapply(elements, function(el) {
+    matrix(0, n_out, length(el_cols), dimnames = list(NULL, el_cols))
+  })
+  names(el_vals) <- elements
+  el_lacking <- lapply(elements, function(el) integer(0))
+  names(el_lacking) <- elements
+  el_na_webs <- stats::setNames(integer(length(elements)), elements)
+  implausible <- integer(0)
 
   k <- 0L
   for (r in seq_len(n_real)) {
@@ -866,6 +1521,15 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
     Bm[as.integer(rownames(sb))] <- sb[, 1L]
     sl <- rowsum(loss, cell)
     Lm[as.integer(rownames(sl))] <- sl[, 1L]
+    if (use_comp) {
+      CM <- composition_draw(comp_sources, r, samples, n_ids, comp_cols)
+      if ("carbon" %in% elements) {
+        # carbon per kJ: about 20 to 25 mg in organic matter
+        ck <- CM$carbon / CM$energy * 1000
+        odd <- which(!is.na(ck) & (ck < 5 | ck > 100), arr.ind = TRUE)
+        if (length(odd)) implausible <- union(implausible, odd[, 1L])
+      }
+    }
     for (s in seq_len(n_s)) {
       k <- k + 1L
       B <- Bm[, s]
@@ -878,17 +1542,19 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
         v_status[k] <- "missing_values"
         v_links[k] <- NA_integer_
         v_uns[k] <- NA_integer_
+        v_fb[k] <- NA_integer_
         v_total[k] <- v_herb[k] <- v_detr[k] <- v_carn[k] <- v_met[k] <- v_buns[k] <- NA_real_
+        for (el in elements) el_vals[[el]][k, ] <- NA_real_
         next
       }
       pres <- which(detected | (perm & !miss))
-      if (scale) {
+      if (needs_biomass) {
         no_b <- pres[B[pres] <= 0]
         if (length(no_b)) {
           abort_input(sprintf(paste(
-            "With preferences = \"biomass\" every node of a web needs a biomass: %s in",
+            "With preferences = \"%s\" every node of a web needs a biomass: %s in",
             "sample '%s' have none. Give them a biomass in `populations` or use",
-            "preferences = \"equal\"."), format_items(ids[no_b]), samples[s]))
+            "preferences = \"equal\"."), preferences, format_items(ids[no_b]), samples[s]))
         }
       }
       A <- adj[pres, pres, drop = FALSE]
@@ -909,15 +1575,26 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
       v_links[k] <- as.integer(sum(Ak))
       v_met[k] <- sum(L[pres][sup & !basal[pres]])
       Fm <- NULL
+      cov_k <- NULL
       if (v_links[k] == 0L) {
         v_status[k] <- "no_links"
       } else {
         Lk <- L[kp]
         Lk[basal[kp]] <- 0
-        Fm <- solve_flux(Ak, B[kp], Lk, efficiency[kp], scale)
+        W <- NULL
+        if (by_profile) {
+          W <- profile_preference_matrix(Ak, B[kp], dtype[kp], shares[kp, , drop = FALSE])
+          v_fb[k] <- sum(attr(W, "fallback"))
+          cov_k <- attr(W, "coverage")
+          if (any(!is.na(cov_k))) v_cov[k] <- mean(cov_k, na.rm = TRUE)
+          attr(W, "fallback") <- NULL
+          attr(W, "coverage") <- NULL
+        }
+        Fm <- solve_flux(Ak, B[kp], Lk, efficiency[kp], scale, W = W)
         if (is.null(Fm)) {
           v_status[k] <- "unsolved"
           v_total[k] <- v_herb[k] <- v_detr[k] <- v_carn[k] <- NA_real_
+          for (el in elements) el_vals[[el]][k, ] <- NA_real_
         } else {
           v_status[k] <- "ok"
           out <- rowSums(Fm)
@@ -925,6 +1602,34 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
           v_herb[k] <- sum(out[rtype[kp] == "producer"])
           v_detr[k] <- sum(out[rtype[kp] == "detritus"])
           v_carn[k] <- sum(out[rtype[kp] == "animal"])
+        }
+      }
+      # fluxes of the elements: the energy fluxes times the content per joule
+      # of the resource; balance of every consumer
+      el_web <- list()
+      if (use_comp && !is.null(Fm)) {
+        cons_k <- !basal[kp]
+        rt_k <- rtype[kp]
+        for (el in elements) {
+          q <- CM[[el]][kp, s] / CM$energy[kp, s]
+          if (anyNA(q)) {
+            el_vals[[el]][k, ] <- NA_real_
+            el_lacking[[el]] <- union(el_lacking[[el]], kp[is.na(q)])
+            el_na_webs[[el]] <- el_na_webs[[el]] + 1L
+            next
+          }
+          FX <- Fm * (q * seconds_per_day)
+          intake <- colSums(FX)
+          assim <- colSums(FX * eff_el[kp, el])
+          taken <- rowSums(FX)
+          mineral <- assim - taken
+          mc <- mineral[cons_k]
+          short <- mc < -1e-9 * max(abs(c(assim, taken)))
+          el_vals[[el]][k, ] <- c(sum(taken), sum(taken[rt_k == "producer"]),
+                                  sum(taken[rt_k == "detritus"]), sum(taken[rt_k == "animal"]),
+                                  sum(intake - assim), sum(mc), -sum(mc[short]), sum(short))
+          el_web[[el]] <- list(FX = FX, intake = intake, egestion = intake - assim,
+                               consumed = taken, mineralization = mineral)
         }
       }
       if (node_fluxes) {
@@ -935,22 +1640,80 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
         } else if (v_status[k] == "unsolved") {
           intake[keep] <- consumed[keep] <- NA_real_
         }
-        nd_rows[[k]] <- list(node = pres, biomass = B[pres], losses = L[pres], intake = intake,
-                             consumed = consumed, supported = sup)
+        row <- list(node = pres, biomass = B[pres], losses = L[pres], intake = intake,
+                    consumed = consumed, supported = sup)
+        if (by_profile) {
+          cv <- rep(NA_real_, length(pres))
+          if (!is.null(cov_k)) cv[keep] <- cov_k
+          row$profile_coverage <- cv
+        }
+        for (el in elements) {
+          parts <- c("intake", "egestion", "consumed", "mineralization")
+          vals <- lapply(parts, function(p) numeric(length(pres)))
+          names(vals) <- parts
+          for (p in parts) {
+            if (v_status[k] == "unsolved") {
+              vals[[p]][keep] <- NA_real_
+            } else if (!is.null(Fm)) {
+              if (is.null(el_web[[el]])) {
+                vals[[p]][] <- NA_real_
+              } else {
+                vals[[p]][keep] <- el_web[[el]][[p]]
+              }
+            }
+            row[[paste0(p, "_", el)]] <- vals[[p]]
+          }
+          row[[paste0("mineralization_", el)]][basal[pres]] <- NA_real_
+        }
+        nd_rows[[k]] <- row
       }
       if (link_fluxes && !is.null(Fm)) {
         w <- which(Ak > 0, arr.ind = TRUE)
-        lk_rows[[k]] <- list(resource = kp[w[, 1L]], consumer = kp[w[, 2L]], flux = Fm[w])
+        row <- list(resource = kp[w[, 1L]], consumer = kp[w[, 2L]], flux = Fm[w])
+        for (el in elements) {
+          row[[paste0("flux_", el)]] <- if (is.null(el_web[[el]])) {
+            rep(NA_real_, nrow(w))
+          } else {
+            el_web[[el]]$FX[w]
+          }
+        }
+        lk_rows[[k]] <- row
       }
     }
+  }
+  for (el in elements) {
+    if (el_na_webs[[el]] > 0L) {
+      warning(warningCondition(sprintf(paste(
+        "The fluxes of %s are NA in %d of %d solved webs, which have nodes without their",
+        "energy or %s in `composition`: %s."), el, el_na_webs[[el]], sum(v_status == "ok"), el,
+        format_items(ids[sort(el_lacking[[el]])], 10L)),
+        class = c("bwebs_warning_composition", "bwebs_warning"), call = sys.call()))
+    }
+  }
+  if (length(implausible)) {
+    warning(warningCondition(sprintf(paste(
+      "The carbon per kJ of %s is outside 5 to 100 mg (organic matter has about 20 to 25): check",
+      "that the contents of `composition` are in mg per g and the energy in J per g of the same",
+      "mass."), format_items(ids[sort(implausible)], 10L)),
+      class = c("bwebs_warning_composition", "bwebs_warning"), call = sys.call()))
   }
   values <- data.frame(
     draw = rep(labels, each = n_s), sample_id = rep(samples, times = n_real),
     n_present = v_present, n_missing = v_missing, n_links = v_links, total_flux = v_total,
     herbivory = v_herb, detritivory = v_detr, carnivory = v_carn, metabolism = v_met,
-    n_unsupported = v_uns, biomass_unsupported = v_buns, status = v_status,
-    stringsAsFactors = FALSE
+    n_unsupported = v_uns, biomass_unsupported = v_buns, stringsAsFactors = FALSE
   )
+  if (by_profile) {
+    values$n_fallback <- v_fb
+    values$profile_coverage <- v_cov
+  }
+  for (el in elements) {
+    for (cl in el_cols) {
+      z <- el_vals[[el]][, cl]
+      values[[paste0(cl, "_", el)]] <- if (cl == "n_deficit") as.integer(z) else z
+    }
+  }
+  values$status <- v_status
   draw_of <- rep(labels, each = n_s)
   sample_of <- rep(samples, times = n_real)
   stack_rows <- function(rows, cols, node_cols) {
@@ -964,29 +1727,43 @@ calc_fluxes <- function(x, populations, temperature, parameters = flux_parameter
     }
     out
   }
+  el_node_cols <- unlist(lapply(elements, function(el) {
+    paste0(c("intake", "egestion", "consumed", "mineralization"), "_", el)
+  }), use.names = FALSE)
   nodes_out <- if (node_fluxes) {
-    z <- stack_rows(nd_rows, c("node", "biomass", "losses", "intake", "consumed", "supported"),
-                    "node")
+    z <- stack_rows(nd_rows, c("node", "biomass", "losses", "intake", "consumed", "supported",
+                               if (by_profile) "profile_coverage", el_node_cols), "node")
     names(z)[names(z) == "node"] <- "node_id"
     if (!nrow(z)) z$supported <- logical(0)
     z
   }
   links_out <- if (link_fluxes) {
-    stack_rows(lk_rows, c("resource", "consumer", "flux"), c("resource", "consumer"))
+    stack_rows(lk_rows, c("resource", "consumer", "flux",
+                          if (length(elements)) paste0("flux_", elements)),
+               c("resource", "consumer"))
   }
+  node_types <- data.frame(node_id = ids, resource_type = rtype, metabolic_type = mtype,
+                           efficiency = efficiency, stringsAsFactors = FALSE)
+  for (el in elements) node_types[[paste0("efficiency_", el)]] <- eff_el[, el]
   xs <- x$settings
   draws_x <- inherits(x, "bwebs_draws")
   structure(
-    list(values = values, nodes = nodes_out, links = links_out,
-         node_types = data.frame(node_id = ids, resource_type = rtype, metabolic_type = mtype,
-                                 efficiency = efficiency, stringsAsFactors = FALSE),
+    list(values = values, nodes = nodes_out, links = links_out, node_types = node_types,
          settings = list(source = if (draws_x) "draws" else "metaweb", n_draws = n_real,
                          system = if (draws_x) xs$system else NA,
                          parameter_uncertainty = if (draws_x) xs$parameter_uncertainty else NA,
                          population_draws = pop_draws, parameters = parameters,
-                         engine = engine, preferences = preferences, permanent = permanent,
+                         engine = engine, preferences = preferences,
+                         without_profile = if (by_profile) {
+                           ids[role == "consumer" & is.na(shares[, 1L])]
+                         },
+                         permanent = permanent,
                          na_rm = na_rm,
-                         units = "W (J/s) per unit of the sampling basis of the biomasses")),
+                         units = "W (J/s) per unit of the sampling basis of the biomasses",
+                         elements = elements, composition_draws = comp_draws,
+                         element_units = if (use_comp) {
+                           "mg/d per unit of the sampling basis of the biomasses"
+                         })),
     class = c("bwebs_fluxes", "bwebs_indicators")
   )
 }
@@ -1012,6 +1789,27 @@ print.bwebs_fluxes <- function(x, ...) {
                 q[1], q[2], q[3]))
     cat(sprintf("  consumers left out without a path from a basal node: %.2g per web on average\n",
                 mean(v$n_unsupported[ok])))
+  }
+  if (identical(s$preferences, "profile")) {
+    cat(sprintf(paste0("  preferences by the diet profiles; consumers split by biomass (without a ",
+                       "profile or none of its types among their resources): %.2g per web on ",
+                       "average\n"),
+                if (any(ok)) mean(v$n_fallback[ok]) else NA_real_))
+  }
+  el <- s$elements
+  if (length(el)) {
+    cat(sprintf("  elements (mg/d per unit of the sampling basis): %s%s\n",
+                paste(el, collapse = ", "),
+                if (isTRUE(s$composition_draws)) ", composition drawn with each realization" else
+                  ""))
+    if (any(ok)) {
+      d <- vapply(el, function(e) {
+        z <- v[[paste0("n_deficit_", e)]][ok]
+        if (all(is.na(z))) NA_real_ else mean(z, na.rm = TRUE)
+      }, numeric(1))
+      cat(sprintf("  consumers with a deficit per web on average: %s\n",
+                  paste(sprintf("%s %.2g", el, d), collapse = ", ")))
+    }
   }
   cat("  use summarize_indicators() for posterior summaries; values in $values\n")
   invisible(x)

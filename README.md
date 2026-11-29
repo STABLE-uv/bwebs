@@ -27,12 +27,14 @@ and summarises their topological indicators (connectance, trophic
 levels, omnivory, trophic similarity, robustness…) with credible
 intervals, for every sample and for contrasts between groups of samples,
 together with the energy fluxes of every sampled web, computed from the
-biomasses and body masses of its taxa in the same draw. The matching
-rule and the way of combining sources used by default were chosen among
-21 rules and several sources (the Gray et al. registry, Global Biotic
-Interactions, the freshwater food webs of GATEWAy and their
-combinations) by cross-validated Brier scores, and tested on an
-independent food web (Tuesday Lake).
+biomasses and body masses of its taxa in the same draw, and, with the
+composition of the taxa, the fluxes of carbon, nitrogen and phosphorus
+and what each consumer egests and mineralizes. The matching rule and the
+way of combining sources used by default were chosen among 21 rules and
+several sources (the Gray et al. registry, Global Biotic Interactions,
+the freshwater food webs of GATEWAy and their combinations) by
+cross-validated Brier scores, and tested on an independent food web
+(Tuesday Lake).
 
 It ships the registry of 20,822 freshwater trophic interactions of Gray
 et al. (2015) (CC0) and the 19,185 links of the 81 freshwater food webs
@@ -75,32 +77,38 @@ nodes <- prepare_nodes(example_taxa)
 #    bundled registries of Gray et al. (2015) and GATEWAy
 mw <- build_metaweb(nodes, combine_registries(gray2015, gateway))
 mw
-#> <bwebs_metaweb> 23 nodes, 185 links (7 cannibalistic, 0 manual)
+#> <bwebs_metaweb> 23 nodes, 188 links (8 cannibalistic, 0 manual)
 #>   registries: gateway, gray2015 (40007 records, 131 studies)
-#>   evidence of non-cannibalistic links: exact = 79, genus = 36, subfamily = 11, family = 27, order = 9, class = 12, generic = 4
-#>   pairs without a link, with a probability from the taxonomic decay: 196
+#>   evidence of non-cannibalistic links: exact = 79, genus = 36, subfamily = 11, family = 27, order = 11, class = 12, generic = 4
+#>   pairs without a link, with a probability from the taxonomic decay: 194
 
 # 3. Calibration of those registries (bundled; refit with calibrate_links())
 gray2015_gateway_calibration
-#> <bwebs_calibration> 13 validation webs, 17732 links inferred, 40% observed
-#>   Bayesian: 4 chains x 4000 draws; max R-hat 1.001, min ESS 5601
-#>   web effect: sd = 1.37 on the logit scale; precision per web from 0.11 to 0.79
+#> <bwebs_calibration> 13 validation webs, 18071 links inferred, 40% observed
+#>   Bayesian: 4 chains x 4000 draws; max R-hat 1.002, min ESS 4098
+#>   web effect: sd = 1.28 on the logit scale; precision per web from 0.11 to 0.79
 #>   classes ordered: a link supported by a closer relative is never less probable
 #>      class p_average p_new logit   sd webs predicted observed
-#>      exact     0.513 0.510  0.05 0.36   13       633      220
-#>      genus     0.508 0.506  0.03 0.36   13      2274     1151
-#>  subfamily     0.347 0.383 -0.65 0.36    9      1217      168
-#>     family     0.339 0.377 -0.69 0.36   13      5942     2386
-#>      order     0.256 0.309 -1.10 0.36   13      6173     2437
-#>      class     0.254 0.307 -1.11 0.36    8       931      343
-#>    generic     0.546 0.535  0.19 0.37    3       562      430
-#>   pairs not inferred (taxonomic decay): 12744, with 1571 recorded links; web effect sd = 0.71
-#>     probability in a new system from 0.026 to 0.423 (in a web of 50 nodes)
-#>     max R-hat 1.005, min ESS 4502
-#>     consumer resolved at (logit): family -1.71, order -1.72, class -1.74, phylum -4.12, any -5.32
-#>     resource related at (logit, added): family 1.34, order 0.13, class 0.03, phylum 0.02, any 0.00
-#>     record of a generic group (logit, added): 0.19
-#>     size of the web, per unit of log(nodes / 50) (logit, added): -0.37
+#>      exact     0.545 0.535  0.18 0.34   13       633      220
+#>      genus     0.540 0.531  0.17 0.34   13      2274     1151
+#>  subfamily     0.404 0.426 -0.40 0.34    9      1217      168
+#>     family     0.399 0.422 -0.42 0.34   13      5942     2386
+#>      order     0.369 0.398 -0.55 0.34   13      6283     2460
+#>      class     0.367 0.396 -0.56 0.34    9      1160      466
+#>    generic     0.589 0.569  0.37 0.36    3       562      430
+#>   pairs not inferred (taxonomic decay): 12405, with 1425 recorded links; web effect sd = 0.87
+#>     probability in a new system from 0.049 to 0.496 (in a web of 50 nodes)
+#>     max R-hat 1.004, min ESS 2700
+#>     consumer resolved at (logit): family -1.21, order -1.23, class -1.29, phylum -3.51, any -4.68
+#>     resource related at (logit, added): family 1.19, order 0.04, class 0.02, phylum 0.01, any 0.00
+#>     record of a generic group (logit, added): 0.54
+#>     size of the web, per unit of log(nodes / 50) (logit, added): -0.24
+#>   diet profiles: coefficient of the frequency 1.19 [1.04, 1.32] for the inferred links, 1.51 [1.34, 1.68] for the pairs of the decay
+#>     (class and decay probabilities above: for a frequency of 1)
+#>   size term: the fixed weights of the size model, or with size_weights = "estimated"
+#>     the weights estimated with the masses of the validation webs: 1.19 [1.05, 1.32]
+#>     for the inferred links and 0.20 [0.12, 0.28] for the pairs of the decay
+#>     (with the models fitted with them, in `size_estimated`)
 #>   studies left out together: 13 + 50
 #>   classes without validation data: beyond
 
@@ -111,10 +119,10 @@ round(P[c("cocconeis_placentula", "cpom", "baetis_rhodani", "simulium"),
         c("gammarus_pulex", "cordulegaster_boltonii")], 2)
 #>                       consumer
 #> resource               gammarus_pulex cordulegaster_boltonii
-#>   cocconeis_placentula           0.51                   0.22
-#>   cpom                           0.51                   0.22
-#>   baetis_rhodani                 0.51                   0.51
-#>   simulium                       0.38                   0.51
+#>   cocconeis_placentula           0.45                   0.10
+#>   cpom                           0.42                   0.10
+#>   baetis_rhodani                 0.47                   0.54
+#>   simulium                       0.36                   0.54
 
 # 5. Plausible metawebs drawn from those probabilities and the indicators of
 #    every sample in every draw
@@ -133,12 +141,12 @@ table(ind$values$status)
 summarize_indicators(ind, indicators = c("S", "C", "TL_mean"), samples = example_samples,
                      by = "treatment", na_rm = TRUE)[, c(1:7, 13)]
 #>   treatment indicator   estimate     median         sd       lower      upper
-#> 1   control         S 22.3433333 22.6666667 0.96917126 19.14166667 22.6666667
-#> 2   control         C  0.2217898  0.2213667 0.08641947  0.07645585  0.3937160
-#> 3   control   TL_mean  2.9414976  2.6425319 1.04506993  2.12588236  5.4014313
-#> 4   exposed         S 17.0933333 17.6666667 1.35676383 13.15833333 17.6666667
-#> 5   exposed         C  0.2224491  0.2190299 0.08931976  0.08385978  0.4096948
-#> 6   exposed   TL_mean  2.5045546  2.2693784 0.86261897  1.95651176  4.2068389
+#> 1   control         S 22.2466667 22.6666667 1.40275503 16.49166667 22.6666667
+#> 2   control         C  0.2004268  0.2046835 0.09456019  0.06058104  0.3722986
+#> 3   control   TL_mean  2.8001238  2.3690018 1.13606905  1.95749313  6.1243812
+#> 4   exposed         S 16.9566667 17.6666667 1.74441871 10.14166667 17.6666667
+#> 5   exposed         C  0.2029508  0.2023850 0.09038437  0.08192625  0.3738521
+#> 6   exposed   TL_mean  2.3614296  2.1659171 0.58083767  1.84484751  4.1502932
 #>   n_omitted
 #> 1         0
 #> 2         0
@@ -148,14 +156,14 @@ summarize_indicators(ind, indicators = c("S", "C", "TL_mean"), samples = example
 #> 6         1
 contrast_indicators(ind, example_samples, by = "treatment", reference = "control",
                     indicators = c("S", "C", "TL_mean"), na_rm = TRUE)[, c(1, 3:8, 10)]
-#>   level_compared indicator      estimate       median         sd       lower
-#> 1        exposed         S -5.2500000000 -5.000000000 0.53260683 -7.00000000
-#> 2        exposed         C  0.0006593274  0.001689936 0.01498718 -0.02855937
-#> 3        exposed   TL_mean -0.4369429974 -0.355959125 0.79655833 -1.64818393
+#>   level_compared indicator     estimate       median         sd       lower
+#> 1        exposed         S -5.290000000 -5.000000000 0.58537162 -6.85833333
+#> 2        exposed         C  0.002524051  0.003138946 0.01724564 -0.03477464
+#> 3        exposed   TL_mean -0.438694262 -0.221867285 0.67984870 -2.29749269
 #>         upper prob_positive
 #> 1 -5.00000000          0.00
-#> 2  0.02599927          0.55
-#> 3  0.48769692          0.08
+#> 2  0.03019670          0.61
+#> 3  0.07634696          0.05
 
 # 7. Energy fluxes (W per sample) of every sample in every realization, from
 #    the biomasses and body masses of the populations: realization d has the
@@ -168,14 +176,33 @@ fl <- calc_fluxes(draws_f, example_populations, temperature = 15, engine = "inte
 contrast_indicators(fl, example_samples, by = "treatment", reference = "control",
                     indicators = c("total_flux", "herbivory", "detritivory"),
                     na_rm = TRUE)[, c(3:8, 10)]
-#>     indicator      estimate        median           sd         lower
-#> 1  total_flux -0.0036177942 -0.0036566370 0.0016281349 -0.0061806451
-#> 2   herbivory -0.0004287875 -0.0003981311 0.0001980024 -0.0009124733
-#> 3 detritivory -0.0027102754 -0.0029190971 0.0012116289 -0.0043500211
+#>     indicator      estimate        median           sd        lower
+#> 1  total_flux -0.0027034921 -0.0017536564 0.0042306404 -0.006244925
+#> 2   herbivory -0.0008589374 -0.0009148653 0.0002869007 -0.001291306
+#> 3 detritivory -0.0008319571 -0.0004650693 0.0017659831 -0.003942080
 #>           upper prob_positive
-#> 1 -0.0011834548          0.01
-#> 2 -0.0001054225          0.01
-#> 3 -0.0003476436          0.00
+#> 1 -5.814904e-04    0.00000000
+#> 2 -1.165190e-04    0.01020408
+#> 3  8.804271e-05    0.05102041
+
+# 8. Fluxes of carbon, nitrogen and phosphorus (mg per day per sample), with
+#    the energy and the contents per gram of every node (illustrative values),
+#    and what the consumers mineralize; n_deficit counts the consumers whose
+#    diet does not supply the nitrogen that their consumers take from them
+fe <- calc_fluxes(draws_f, example_populations, temperature = 15, engine = "internal",
+                  composition = example_composition)
+summarize_indicators(fe, indicators = c("mineralization_nitrogen", "n_deficit_nitrogen"),
+                     samples = example_samples, by = "treatment", na_rm = TRUE)[, 1:7]
+#>   treatment               indicator   estimate     median         sd
+#> 1   control mineralization_nitrogen 0.18681425 0.22595921 0.09592418
+#> 2   control      n_deficit_nitrogen 2.92255892 2.66666667 1.45906214
+#> 3   exposed mineralization_nitrogen 0.07167784 0.08059048 0.02120236
+#> 4   exposed      n_deficit_nitrogen 1.93939394 2.00000000 0.72470752
+#>         lower      upper
+#> 1 -0.03217947 0.23711494
+#> 2  0.15000000 5.85000000
+#> 3  0.01360922 0.08670576
+#> 4  0.22500000 3.33333333
 ```
 
 ## Methods and decisions
@@ -183,7 +210,8 @@ contrast_indicators(fl, example_samples, by = "treatment", reference = "control"
 - **Matching rule** (`matching_rule()`): every node is matched with the
   registry at family level and climbs to order and class until it links
   with at least five other nodes; every registry is used at every level;
-  predators do not climb as resources; records resolved only to a coarse
+  predators (consumers with more than half of their diet profile made of
+  animals) do not climb as resources; records resolved only to a coarse
   rank and generic resources (“Algae”) are extended downwards;
   surrogates and manual links are explicit decisions of the user.
 - **Choice of the rule and the sources** (`candidate_rules()`,
@@ -228,6 +256,22 @@ contrast_indicators(fl, example_samples, by = "treatment", reference = "control"
   improve the predictions for the webs left out with any of the
   registries compared, and its effect changed sign from one registry to
   another.
+- **Diet profiles** (`diet_profiles()`, since 0.6.0): the diet of every
+  consumer by type of resource (animals, producers, macrophytes,
+  microbes and detritus), counting studies rather than records, from the
+  finest taxon with records; the profile of a family is the mixture of
+  those of its genera, shrunk towards its parent by its number of
+  studies. They tell the predators of the matching
+  (`predator_from = "profile"`), so that the consumers of algae and
+  detritus no longer take the animal prey of the predatory genera of
+  their families; the logit of every inferred link and pair of the decay
+  gains $\beta (f - 1)$, with $f$ the frequency with which the profile
+  of the consumer records the type of the resource
+  (`profile_prior = "all"`); and the fluxes split the intake of each
+  consumer between its types of resource as its profile does.
+  `check_diets()` compares the inferred diets with the profiles, and a
+  table of the user can replace the profiles of some taxa
+  (`manual_profiles`).
 - **Taxonomic decay** (`matching_rule(decay = TRUE)`, the default since
   0.3.0): the pairs without an inferred link take a probability from a
   second model of the same form, by how close the registry comes to
@@ -248,9 +292,15 @@ contrast_indicators(fl, example_samples, by = "treatment", reference = "control"
   of the 12 validation webs with body masses: their mean Brier score
   went down by 0.006 (9 of 12 webs better), and that of Tuesday Lake
   from 0.140 to 0.137 with Gray + GloBI and from 0.149 to 0.139 with
-  Gray + GATEWAy. The masses can change from draw to draw (the draws of
-  a biomass model), so that each sampled web holds its links and the
-  masses of its taxa from the same draw.
+  Gray + GATEWAy. Since 0.6.0 the calibration also estimates the weights
+  from the masses of the taxa of the validation webs, with the effect
+  centred on their mean predation pair, so that it moves probability
+  between predation pairs by their mass ratio without lowering predation
+  as a whole; the bundled calibrations hold those models, used by
+  default (`size_weights`), and the fixed weights remain an option. The
+  masses can change from draw to draw (the draws of a biomass model), so
+  that each sampled web holds its links and the masses of its taxa from
+  the same draw.
 - **Sampling** (`sample_metawebs()`): in each draw the parameters come
   from the posterior and, by default, the effect of the system from its
   distribution (an unknown system); each link is kept with the
@@ -282,15 +332,52 @@ contrast_indicators(fl, example_samples, by = "treatment", reference = "control"
   activation energy with which their intercepts were fitted, 0.63 eV)
   and are summed over the populations of each node (its life stages, for
   instance); the efficiencies depend on the type of resource (Polazzo et
-  al. 2023), and the preferences of a consumer on the biomass of its
-  resources. Realization `d` has the links of draw `d` and the biomasses
-  and masses of draw `d` of the populations (such as the draws of
-  *bmassa*; Amador Crespo and Rico 2026a), so the intervals of the
-  fluxes include both uncertainties (`node_masses()` gives the masses of
-  the same draws to the size term). Consumers that no path of links
-  reaches from a producer or detritus are left out, and realizations
-  without a steady state (consumers eating mostly one another) are
-  reported (`status = "unsolved"`).
+  al. 2023), and a consumer splits its intake between the types of its
+  resources as its diet profile does and, within a type, by the biomass
+  of the resources (since 0.6.0; `preferences = "biomass"`, by the
+  biomass alone, was the default before). Realization `d` has the links
+  of draw `d` and the biomasses and masses of draw `d` of the
+  populations (such as the draws of *bmassa*; Amador Crespo and Rico
+  2026a), so the intervals of the fluxes include both uncertainties
+  (`node_masses()` gives the masses of the same draws to the size term).
+  Consumers that no path of links reaches from a producer or detritus
+  are left out, and realizations without a steady state (consumers
+  eating mostly one another) are reported (`status = "unsolved"`).
+- **Carbon, nitrogen and phosphorus** (`calc_fluxes(composition = )`,
+  `node_composition()`, since 0.5.0): solving the energetics approach in
+  each element on its own would give a consumer a different intake of
+  the same resource in each element, so the energy fluxes are converted
+  with the content per joule of each resource (Barnes et al. 2018), from
+  its energy and its contents per gram (from *bmassa*, with
+  `node_composition()`, for animals and, since its version 0.7.0, for
+  phytoplankton; measured or from the literature for detritus and the
+  producers without an estimate). What a consumer assimilates (by
+  default with the efficiencies of energy) and its consumers do not take
+  is mineralized: respiration for carbon, excretion for nitrogen and
+  phosphorus, as nitrogen mineralization is derived from the fluxes of
+  carbon in soil food webs (de Ruiter et al. 1993). A negative balance
+  means that the diet does not supply the element that the consumer
+  passes on: it would be limited by that element and would eat more
+  (compensatory feeding, Jochum et al. 2017), so it is counted
+  (`n_deficit`) rather than corrected, as *soilfoodwebs* (Buchkowski et
+  al. 2023) does by changing diets and efficiencies (Buchkowski and
+  Lindo 2021). The excretion predicted can be compared with allometric
+  models of excretion (Vanni and McIntyre 2016).
+- **Defaults and options**: the defaults of 0.6.0 (the profiles in the
+  predators and in the probabilities, the estimated weights of the size
+  term) were scored together against those of 0.5.0 in the
+  cross-validation of the 12 validation webs with masses and on Tuesday
+  Lake (`dev/validation/results.md`, twelfth phase). With Gray + GATEWAy
+  they lowered the Brier score from 0.2014 to 0.1947 and from 0.1349 to
+  0.1285; with Gray + GloBI they tied in the cross-validation (0.1948
+  and 0.1946) and raised the score of Tuesday Lake slightly (0.1348 to
+  0.1366); with the Gray registry alone they raised the cross-validation
+  (0.2073 to 0.2103, within the error) and lowered Tuesday Lake (0.1464
+  to 0.1385). Every former default stays an option, since another may
+  suit another community better (`predator_from = "prey"`,
+  `profile_prior = "none"` or `"links"`, `size_weights = "fixed"`,
+  `preferences = "biomass"`); `score_metaweb()` and `score_rule()`
+  compare them with observed webs.
 
 Decisions to make for each data set: which studies are used for the
 calibration (`validate_rule(sources = )`) and which of them describe the
@@ -301,7 +388,7 @@ vignette (`vignette("bwebs")`) and the help pages.
 
 ## Status
 
-Version 0.4.0, experimental and not on CRAN.
+Version 0.6.0, experimental and not on CRAN.
 
 - The metaweb engine and the indicators reproduce exactly the code of
   the original analysis (1319 links of a 108-node metaweb; 27 indicators
@@ -331,6 +418,17 @@ Version 0.4.0, experimental and not on CRAN.
   the fluxes, are about 11 times lower at 20 °C; relative fluxes within
   a web at one temperature do not change. The efficiency of detritus is
   that of Lang et al. (2017).
+- The fluxes of carbon, nitrogen and phosphorus assume consumers that
+  keep their composition and eat what their energy demands, with the
+  efficiencies of energy unless others are given
+  (`flux_parameters(element_efficiencies = )`); a consumer in deficit is
+  reported, not corrected. `node_composition()` takes the median
+  composition of every population from *bmassa*, without the uncertainty
+  of its conversion factors (a composition by draw, from the joint draws
+  of several currencies of *bmassa* 0.7.0, keeps it); detritus and the
+  producers without an estimate need their composition from measurements
+  or the literature, and they set herbivory and detritivory. The
+  composition of `example_composition` is illustrative.
 - Without body masses the taxonomic decay knows nothing of size: for
   consumers whose relatives have few records it spreads probability over
   pairs that size would exclude (rotifers eating fish), so in the
@@ -391,12 +489,17 @@ coastal wetlands: a mesocosm experiment. *Aquatic Toxicology*, 267,
 106828. <https://doi.org/10.1016/j.aquatox.2023.106828>
 
 Amador Crespo P, Rico A (2026a). *bmassa*: Biomass of Aquatic Taxa from
-Abundances and Body Sizes. R package version 0.5.0.
+Abundances and Body Sizes. R package version 0.7.0.
 <https://github.com/STABLE-uv/bmassa>
 
 Amador Crespo P, Rico A (2026b). *bwebs*: Bayesian Food Webs from
-Compiled Trophic Interactions. R package version 0.4.0.
+Compiled Trophic Interactions. R package version 0.6.0.
 <https://github.com/STABLE-uv/bwebs>
+
+Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O’Connor MI,
+de Ruiter P, Brose U (2018). Energy flux: the link between multitrophic
+biodiversity and ecosystem functioning. *Trends in Ecology & Evolution*,
+33, 186–197. <https://doi.org/10.1016/j.tree.2017.12.007>
 
 Bates D, Mächler M, Bolker B, Walker S (2015). Fitting linear
 mixed-effects models using *lme4*. *Journal of Statistical Software*,
@@ -410,6 +513,15 @@ Brown JH, Gillooly JF, Allen AP, Savage VM, West GB (2004). Toward a
 metabolic theory of ecology. *Ecology*, 85, 1771–1789.
 <https://doi.org/10.1890/03-9000>
 
+Buchkowski RW, Barreto C, Lindo Z (2023). *soilfoodwebs*: an R package
+for analyzing and simulating nutrient fluxes through food webs.
+*European Journal of Soil Biology*.
+<https://doi.org/10.1016/j.ejsobi.2023.103556>
+
+Buchkowski RW, Lindo Z (2021). Stoichiometric and structural uncertainty
+in soil food web models. *Functional Ecology*.
+<https://doi.org/10.1111/1365-2435.13706>
+
 Csardi G, Nepusz T (2006). The *igraph* software package for complex
 network research. *InterJournal, Complex Systems*, 1695.
 <https://igraph.org>
@@ -418,6 +530,10 @@ Csárdi G, Hester J, Wickham H, Chang W, Morgan M, Tenenbaum D (2023).
 *remotes*: R Package Installation from Remote Repositories, Including
 ‘GitHub’. R package version 2.4.2.1.
 <https://CRAN.R-project.org/package=remotes>
+
+de Ruiter PC, van Veen JA, Moore JC, Brussaard L, Hunt HW (1993).
+Calculation of nitrogen mineralization in soil food webs. *Plant and
+Soil*, 157, 263–273. <https://doi.org/10.1007/BF00011055>
 
 Gauzens B, Barnes A, Giling DP, Hines J, Jochum M, Lefcheck JS,
 Rosenbaum B, Wang S, Brose U (2019). *fluxweb*: an R package to easily
@@ -439,6 +555,12 @@ analysis and visualisation of ecological communities in R. *Methods in
 Ecology and Evolution*, 4(1), 99–104.
 <https://doi.org/10.1111/2041-210X.12005>
 
+Jochum M, Barnes AD, Ott D, Lang B, Klarner B, Farajallah A, Scheu S,
+Brose U (2017). Decreasing stoichiometric resource quality drives
+compensatory feeding across trophic levels in tropical litter
+invertebrate communities. *The American Naturalist*, 190, 131–143.
+<https://doi.org/10.1086/691790>
+
 Lang B, Ehnes RB, Brose U, Rall BC (2017). Temperature and consumer type
 dependencies of energy flows in natural communities. *Oikos*, 126,
 1717–1725. <https://doi.org/10.1111/oik.04419>
@@ -451,6 +573,10 @@ multidimensional stability. *Ecology*, 104, e3951.
 R Core Team (2024). R: A Language and Environment for Statistical
 Computing. R Foundation for Statistical Computing, Vienna, Austria.
 <https://www.R-project.org/>
+
+Vanni MJ, McIntyre PB (2016). Predicting nutrient excretion of aquatic
+animals with metabolic ecology and ecological stoichiometry: a global
+synthesis. *Ecology*, 97, 3460–3471. <https://doi.org/10.1002/ecy.1582>
 
 Venables WN, Ripley BD (2002). *Modern Applied Statistics with S*, 4th
 edition. Springer, New York.

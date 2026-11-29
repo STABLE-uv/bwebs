@@ -6,6 +6,7 @@
 \alias{example_taxa}
 \alias{example_samples}
 \alias{example_populations}
+\alias{example_composition}
 \title{Example community}
 \format{
 \code{example_taxa}: a data frame with 23 rows (one per node) in the format of
@@ -29,6 +30,14 @@ and detritus): the abundances of \code{example_community} times a typical
 mass of each taxon, 2 mg of periphyton per counted unit of a diatom and
 5 g of CPOM and 2 g of FPOM in every sample.
 
+\code{example_composition}: a data frame with 23 rows (one per node) for the
+\code{composition} of \code{\link[=calc_fluxes]{calc_fluxes()}}, with columns \code{node_id}, \code{energy} (J per
+g) and \code{carbon}, \code{nitrogen} and \code{phosphorus} (mg per g), per gram of wet
+mass (of the biomass of \code{example_populations} for diatoms and detritus).
+The values are illustrative, one per group (diatoms, CPOM, FPOM, insects,
+crustaceans and molluscs with their shells), of the order of those of
+freshwater organisms and detritus, not measurements.
+
 An object of class \code{data.frame} with 23 rows and 14 columns.
 
 An object of class \code{data.frame} with 126 rows and 3 columns.
@@ -36,6 +45,8 @@ An object of class \code{data.frame} with 126 rows and 3 columns.
 An object of class \code{data.frame} with 6 rows and 3 columns.
 
 An object of class \code{data.frame} with 138 rows and 4 columns.
+
+An object of class \code{data.frame} with 23 rows and 5 columns.
 }
 \source{
 Invented for the package; see \code{data-raw/example.R}.
@@ -48,14 +59,17 @@ example_community
 example_samples
 
 example_populations
+
+example_composition
 }
 \description{
 Invented data for the examples: 23 freshwater nodes (four diatoms,
 detritus and 17 invertebrates, classified as in \link{gray2015}) and their
 abundances in six samples, three controls and three exposed to a stressor
 that removes mayflies, stoneflies, amphipods and the shrimp \emph{Dugastella
-valentina}, and the biomasses and masses of their populations for the
-energy fluxes. The shrimp has no records in the registry and takes those
-of \emph{Asellus} through a surrogate.
+valentina}, the biomasses and masses of their populations for the energy
+fluxes, and the composition of the nodes for the fluxes of carbon,
+nitrogen and phosphorus. The shrimp has no records in the registry and
+takes those of \emph{Asellus} through a surrogate.
 }
 \keyword{datasets}

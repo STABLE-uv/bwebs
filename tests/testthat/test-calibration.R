@@ -19,7 +19,9 @@ test_that("the marginal likelihood matches numerical integration", {
     exp(sum(Y * log(p) + (M - Y) * log1p(-p))) * stats::dnorm(u, 0, exp(theta[3]))
   }
   ref <- log(stats::integrate(Vectorize(f), -Inf, Inf, rel.tol = 1e-12)$value)
-  expect_equal(marginal_loglik(theta, Y, M, gauss_hermite(20)), ref, tolerance = 1e-8)
+  cm <- count_matrices(data.frame(study_id = "w", evidence_class = c("exact", "genus"),
+                                  predicted = M[1, ], observed = Y[1, ]))
+  expect_equal(marginal_loglik(theta, cm, gauss_hermite(20)), ref, tolerance = 1e-8)
 })
 
 test_that("fit_calibration() recovers simulated coefficients and agrees with lme4", {
@@ -163,8 +165,15 @@ test_that("the bundled calibration with GloBI has the documented structure", {
   cal <- gray2015_globi_calibration
   expect_s3_class(cal, "bwebs_calibration")
   expect_identical(cal$settings$registries, c("globi", "gray2015"))
-  expect_true(same_rule(cal$settings$rule, matching_rule()))
-  expect_true(same_rule(gray2015_calibration$settings$rule, matching_rule()))
+  # fitted with the default rule, and with the models of the size term
+  expect_true(rules_compatible(cal$settings$rule, matching_rule()))
+  expect_true(rules_compatible(gray2015_calibration$settings$rule, matching_rule()))
+  for (k in list(cal, gray2015_calibration, gray2015_gateway_calibration)) {
+    expect_s3_class(k$size_estimated, "bwebs_calibration")
+    expect_identical(nrow(k$size_estimated$size), 1L)
+    expect_true("size" %in% k$size_estimated$decay$effects$side)
+    expect_null(k$size)
+  }
   expect_identical(nrow(cal$webs), 13L)
   expect_true(cal$diagnostics$converged)
   expect_identical(cal$settings$groups, list(c("13", "50")))
@@ -184,7 +193,7 @@ test_that("the bundled registry and calibration of GATEWAy have the documented s
   cal <- gray2015_gateway_calibration
   expect_s3_class(cal, "bwebs_calibration")
   expect_identical(cal$settings$registries, c("gateway", "gray2015"))
-  expect_true(same_rule(cal$settings$rule, matching_rule()))
+  expect_true(rules_compatible(cal$settings$rule, matching_rule()))
   expect_identical(nrow(cal$webs), 13L)
   expect_true(cal$diagnostics$converged)
   expect_true(cal$decay$diagnostics$converged)
@@ -230,7 +239,7 @@ test_that("the Bayesian fit samples the posterior of a small problem", {
   cm <- count_matrices(counts)
   gh <- gauss_hermite(20)
   lp <- function(a, ls) {
-    marginal_loglik(c(a, ls), cm$Y, cm$M, gh) + stats::dnorm(a, 0, 1.5, log = TRUE) +
+    marginal_loglik(c(a, ls), cm, gh) + stats::dnorm(a, 0, 1.5, log = TRUE) +
       stats::dnorm(exp(ls), 0, 2.5, log = TRUE) + ls
   }
   ga <- seq(-3, 3, length.out = 121)

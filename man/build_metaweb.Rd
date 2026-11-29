@@ -36,10 +36,15 @@ consumer node whose resource is a node of the network, its relatives
 with a recorded diet in the network at the level at which it was
 resolved; \code{n_resource_known}: distinct resource taxa among the records
 of the resource node whose consumer is a node of the network),
-\code{cannibal} (logical) and \code{extrapolated} (logical);
+\code{cannibal} (logical), \code{extrapolated} (logical) and, with the profiles in
+the probabilities (\code{profile_prior} of \code{\link[=matching_rule]{matching_rule()}}),
+\code{profile_frequency} (the frequency with which the diet profile of the
+consumer records the type of the resource);
 \item \code{nodes}: the nodes with the levels used in each role
-(\code{resource_level_used}, \code{consumer_level_used}) and whether the evidence
-threshold was met;
+(\code{resource_level_used}, \code{consumer_level_used}), whether the evidence
+threshold was met and whether they were treated as predators
+(\code{predator}, from their prey or their diet profile: \code{predator_source};
+see \code{climb_predators} and \code{predator_from} in \code{\link[=matching_rule]{matching_rule()}});
 \item \code{adjacency}: an integer matrix resource (rows) x consumer (columns)
 with 1 for a link;
 \item \code{decay} (with \code{decay = TRUE} in the rule, otherwise \code{NULL}): the pairs
@@ -47,7 +52,10 @@ without a link that \code{\link[=sample_metawebs]{sample_metawebs()}} draws with
 the taxonomic decay, with their evidence (\code{consumer_level},
 \code{resource_level}, \code{generic}; see \code{\link[=matching_rule]{matching_rule()}}): every pair whose
 consumer is a consumer node without a manual diet, except cannibalism,
-the links and the pairs removed by \code{manual_links};
+the links and the pairs removed by \code{manual_links} (with \code{profile_prior = "all"}, also with their \code{profile_frequency});
+\item \code{profiles} (with \code{predator_from = "profile"} or the profiles in the
+probabilities, otherwise \code{NULL}): the diet profiles of the consumer nodes
+(\code{\link[=diet_profiles]{diet_profiles()}});
 \item \code{settings}: the rule and the registries used;
 \item \code{diagnostics}: nodes left without links (\code{unlinked}), and whether the
 levels converged.

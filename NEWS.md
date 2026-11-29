@@ -1,3 +1,257 @@
+# bwebs 0.6.0
+
+## Changes that alter results
+
+* New defaults, scored together in the cross-validation of the 12
+  validation webs and on Tuesday Lake with the three registries
+  (`dev/validation/defaults_validation.R`): `matching_rule()` takes the
+  predators of the matching from the diet profiles
+  (`predator_from = "profile"`) and adds the profiles to the probabilities
+  of the inferred links and of the pairs of the decay
+  (`profile_prior = "all"`); with masses, `sample_metawebs()`,
+  `link_probabilities()`, `score_metaweb()` and `score_rule()` use the
+  weights of the size term estimated by the calibration when it has them
+  (`size_weights = NULL`); `calc_fluxes()` splits the intake of the
+  consumers by their diet profiles when there are profiles, as with the
+  default rule (`preferences = NULL`). Against the defaults of 0.5.0, the
+  Brier score of the cross-validation changed by −0.0068 with
+  Gray + GATEWAy, −0.0002 with Gray + GloBI and +0.0030 with Gray alone
+  (standard errors 0.007 to 0.008), and on Tuesday Lake by −0.0064, +0.0018
+  and −0.0079. Every former default stays an option, since another one may
+  suit another community better: `predator_from = "prey"`,
+  `profile_prior = "none"` or `"links"`, `size_weights = "fixed"` and
+  `preferences = "biomass"` or `"equal"`.
+* The rule of the calibrations of earlier versions (predators by their
+  prey, without the profiles in the probabilities) is no longer the
+  default, so those calibrations do not apply to metawebs built with the
+  default rule: build the metaweb with
+  `matching_rule(predator_from = "prey", profile_prior = "none")` or
+  calibrate again.
+* The bundled calibrations are fitted again with the default rule and, with
+  the masses of the taxa of the validation webs, with the models of the
+  size term (`size_estimated`).
+* The draws of `sample_metawebs()` keep the diet profiles of their metaweb
+  (`profiles`), which `calc_fluxes()` uses for its preferences.
+
+## New features
+
+* Diet profiles (`diet_profiles()`): the diet of every consumer of a
+  registry by type of resource (animals, producers and detritus), counting
+  studies rather than records, from the finest taxon with records upwards. The
+  profile of a taxon above genus is a mixture of the profiles of its members
+  (its subfamilies, genera, families or orders, and the records resolved only
+  to it), not the union of their resources, so that a family with a few
+  predatory genera among many that eat algae and detritus is not taken for a
+  predator; every taxon is then shrunk towards its parent according to its
+  number of studies (credibility weights, Bühlmann 1967; `kappa`). Each
+  consumer node of a food web takes the profile of its taxon at the finest
+  level with records, following its classification, life stage, aliases and
+  surrogates as the matching does. A table of the user (`manual_profiles`,
+  for example from Tachet et al. 2010) replaces the profiles of some taxa,
+  with a warning where its main type of resource is not that of the registry.
+  The categories (carnivore, omnivore, herbivore, detritivore,
+  herbivore-detritivore) only summarise the shares.
+* `check_diets()`: the diet of every consumer of the draws of
+  `sample_metawebs()` (or of a metaweb) by type of resource, as shares of its
+  link probability, mean numbers of resources per draw and, with the fluxes of
+  `calc_fluxes(link_fluxes = TRUE)`, shares of its energy, with the class of
+  evidence that gives most of its links to animals (`"decay"` for the pairs
+  of the taxonomic decay), compared with its diet profile.
+* `classify_resources()`: the type of resource of every record of a
+  registry (animal, producer, macrophyte, microbe or detritus), from its
+  category and class and, without a category, from the name of the
+  resource. For the categories and the main type of a diet, producers and
+  macrophytes are plants and microbes go with detritus.
+* Predators of the matching from the diet profiles
+  (`matching_rule(predator_from = "profile")`, with `profile_kappa` and
+  `manual_profiles`): a consumer is a predator, and does not climb as a
+  resource, when more than `predator_majority` of its diet profile are
+  animals, instead of when more than that of the prey it gets in the web
+  are animals, which made predators of the consumers of algae and detritus
+  that inherit the prey of the predatory genera of their family. The
+  profiles come from the registry given to `build_metaweb()` or, in
+  `validate_rule()`, from the registry without the left-out system. In the
+  cross-validation of the 12 webs, the Brier score goes from 0.2106 to
+  0.2089 with Gray (9 webs better) and from 0.2061 to 0.2054 with Gray +
+  GATEWAy (6 better, 6 worse). The default is still `"prey"`. The metaweb
+  keeps the profiles (`profiles`) and where the predators came from
+  (`predator_source`).
+* Diet profiles in the link probabilities (`matching_rule(profile_prior =
+  "links")` or `"all"`): the logit of every link inferred by the rule (and,
+  with `"all"`, of every pair of the taxonomic decay) gains β (f − 1), where
+  f is the frequency with which the diet profile of the consumer records the
+  type of the resource, so that a consumer whose relatives eat algae and
+  detritus in almost every study and animals in few gets its links to
+  animals with a lower probability. `calibrate_links()` estimates one
+  coefficient for the inferred links (`profile`) and, with `"all"`, one for
+  the decay (row `"profile"` of its effects); `sample_metawebs()`,
+  `link_probabilities()`, `score_rule()`, `score_metaweb()` and
+  `check_diets()` apply them. The edges of the metaweb (and, with `"all"`,
+  its `decay` table) carry the `profile_frequency` of every pair; consumers
+  without a profile take the new root profile of `diet_profiles()`
+  (`root`). In `validate_rule()`, the profiles of each web come from the
+  registry without its system and the counts are split by frequency. In the
+  cross-validation of the 12 webs, the term of the inferred links lowered
+  the Brier score from 0.2097 to 0.2082 with Gray (8 webs better, 4 worse)
+  and from 0.2070 to 0.1987 with Gray + GATEWAy (9 better, 3 worse); with the
+  term of the decay too, 0.2132 and 0.1968. On Tuesday Lake, the
+  independent test (calibrations without it), the score went from 0.1431 to
+  0.1367 with the term of the links and to 0.1351 with that of the decay too
+  (Gray + GATEWAy; with Gray, from 0.1472 to 0.1466 and 0.1452). A term in
+  the logarithm of the frequency scored worse. The default is still
+  `"none"`.
+* Preferences by the diet profiles in the fluxes (`calc_fluxes(preferences =
+  "profile", profiles = )`): every consumer splits its intake between the
+  types of its resources in the web (animals, producers, macrophytes,
+  microbes and detritus) as the shares of its diet profile, renormalised
+  over those types, and within a type in proportion to the biomass of the
+  resources. With biomass preferences, the share of the intake that a
+  consumer takes from animals is the share of the biomass of its resources
+  that animals make up, so a grazer with links to a few large animals took
+  most of its energy from them, whatever its diet. The profiles come from
+  `profiles` (for example `diet_profiles(registry, metaweb, manual_profiles
+  = table)`) or from the metaweb. Consumers without a profile, or whose
+  resources in a web are of no type of their profile, split their intake by
+  biomass (`n_fallback` in `values`); `profile_coverage` gives the share of
+  the profile that the types of the resources in the web make up (per web in
+  `values` and per consumer in `nodes`), since a consumer whose links in a
+  draw miss the main types of its profile takes all its intake from the
+  others. With `engine = "fluxweb"`, *fluxweb* takes the preferences as the
+  weights of the links (`bioms.prefs = FALSE`). The default is still
+  `"biomass"`.
+* Weights of the size term estimated by the calibration: with the body
+  masses of the taxa of the validation webs (`validate_rule(masses = )`, or
+  `calibrate_links(masses = )`), the links and pairs are counted by the mass
+  ratio of the predation pairs and `calibrate_links()` fits its models twice:
+  without the size term (as without masses) and with the weight of the size
+  term estimated for the links of the rule and for the pairs of the decay
+  (`size_estimated` of the calibration), with the curve of `size_model` (or
+  another, `size_model = `), centred on the mean predation pair of the
+  validation webs so that a pair without masses takes the probability of the
+  mean pair. With masses, the new argument `size_weights` of
+  `sample_metawebs()`, `link_probabilities()`, `score_metaweb()` and
+  `score_rule()` chooses between the fixed weights of `size_model` added to
+  the models without the size term (`"fixed"`, the default of 0.5.0) and
+  the models fitted with it, with the weights of each posterior draw, the
+  curve and the centres (`"estimated"`, the default when the calibration
+  has them). In the
+  cross-validation of the 12 webs (Gray and Gray + GATEWAy, with and without
+  the profiles in the probabilities) the estimated weights (about 1.1–1.3
+  for the links of the rule and 0.3 for the pairs of the decay) scored as
+  the fixed weights of `size_model` (0.25 and 1; paired differences of
+  −0.0018 to +0.0030, standard errors 0.005–0.006); on Tuesday Lake they
+  did as well or better (Gray: 0.1471 → 0.1405 against 0.1464 with the fixed
+  weights; Gray + GATEWAy with the profiles: 0.1335 → 0.1284 against
+  0.1305). The fixed weights, not centred, lower the probability of every
+  predation pair and give sparser webs (on Tuesday Lake, fewer links, prey
+  per consumer and omnivores); the estimated ones keep the links of the webs
+  without the size term and move the predation links towards lighter prey.
+  Calibrations without masses, such as the bundled ones, have only the fixed
+  weights.
+* A size model can have one curve per kind of predator (`size_model$kinds`,
+  invertebrates and vertebrates by class). Curves fitted to the lakes and
+  streams of GATEWAy only (optimum about 400,000 times the mass of the prey,
+  not lower than with the marine webs), one per kind of predator, or fitted
+  to the webs of Brose et al. (2005) and *cheddar*, did not score better
+  than the curve of `size_model` (`dev/validation/results.md`).
+* `validate_rule(predation = TRUE)`: the links and pairs are also counted by
+  whether their resource is an animal, and `calibrate_links()` estimates the
+  effect of predation. The links that the rule infers to animals are
+  recorded much less often than the others of the same class, but how much
+  less varies widely among webs, and the effect made the cross-validated
+  scores worse (Brier +0.03 to +0.05; Tuesday Lake +0.10 to +0.23): it is
+  off by default.
+
+The profiles change the links only through the predators of
+`predator_from = "profile"`, the probabilities only with `profile_prior` and
+the fluxes only with `preferences = "profile"`. With the rule of earlier
+versions, `matching_rule(predator_from = "prey", profile_prior = "none")`,
+and a calibration of 0.5.0 (without the models of the size term), the
+results are those of 0.5.0 with the same registries: the weights of the size
+term are then the fixed ones, and the draws have no profiles for the
+preferences of the fluxes.
+
+## Changes
+
+* The fits of the calibration keep the standard deviation of the web effect
+  between exp(−30) and exp(10) when they evaluate the likelihood, so that
+  an unconstrained fit that strays far from the data no longer stops with an
+  error.
+* `check_diets()`: the shares of the energy of every consumer
+  (`energy_*`) are now the mean of its shares over the samples and
+  realizations in which it takes energy, instead of the shares of its pooled
+  fluxes, which a few webs near a singular system (with fluxes orders of
+  magnitude above the rest) dominated.
+* The documentation of `node_composition()`, the README and the vignette
+  follow *bmassa* 0.7.0 (Amador Crespo and Rico 2026), which gives nitrogen
+  and phosphorus to phytoplankton and draws several currencies jointly, so
+  that a composition by draw keeps the uncertainty of the conversion
+  factors.
+
+## Data
+
+* `gateway`: three names took the classification of homonyms from the
+  registry of GloBI and are corrected: "Oligochaeta" and its variants (the
+  plant genus of that name, Asteraceae; now the class Clitellata, 518
+  records as consumer and 63 as resource), "Eucentrum sp." (an orchid; now
+  the rotifer *Encentrum*, Dicranophoridae) and "Diceras sp." (a bivalve;
+  now the chrysophyte, Stylococcaceae). `dev/gateway/process_gateway.R`
+  takes a classification from the registries only if its class is of the
+  kingdom expected from the metabolic type of GATEWAy, and uses the rows of
+  its cache corrected by hand; `dev/gateway/update_taxonomy.R` applies the
+  cache to the registry without the source data.
+* `gray2015_gateway_calibration` is fitted again with the corrected
+  `gateway` (cross-validation of the default rule: Brier score 0.2086 with
+  the former `gateway`, 0.2061 with the corrected one).
+* The three bundled calibrations are fitted again with the default rule of
+  0.6.0 and the masses of the taxa of the validation webs (from GATEWAy,
+  Brose et al. 2005 and *cheddar*; `dev/validation/validation_masses.R`),
+  and hold the models of the size term too, which doubles their size; the
+  lazy-loaded data are compressed with xz (`LazyDataCompression`).
+
+# bwebs 0.5.0
+
+## New features
+
+* Fluxes of carbon, nitrogen and phosphorus (`calc_fluxes(composition = )`):
+  with the energy (J per g) and the contents of carbon, nitrogen and
+  phosphorus (mg per g) of the nodes, the energy fluxes of every realization
+  are converted into fluxes of those elements with the content per joule of
+  each resource (Barnes et al. 2018), in mg per day per unit of the sampling
+  basis. Solving the energetics approach in each element on its own would
+  give a consumer a different intake of the same resource in each element.
+  For every consumer, what it assimilates and its consumers do not take is
+  mineralized (respiration for carbon, excretion for nitrogen and
+  phosphorus; de Ruiter et al. 1993) and what it does not assimilate is
+  egested. New columns of `values` for each element (`total_flux_`,
+  `herbivory_`, `detritivory_`, `carnivory_`, `egestion_`,
+  `mineralization_`, `deficit_` and `n_deficit_`), of `nodes` (`intake_`,
+  `egestion_`, `consumed_` and `mineralization_`) and of `links` (`flux_`).
+  A negative mineralization (a diet that does not supply the element that
+  the consumer passes on; compensatory feeding, Jochum et al. 2017) is
+  counted in `n_deficit`, not corrected. The composition is a table or a
+  list of tables, for all the samples or for each and optionally by draw
+  (then `summarize_indicators()` adds `"composition"` to the uncertainty of
+  the fluxes of elements); later tables complete or replace the values of
+  earlier ones. Nodes without their composition give `NA` in that element,
+  with a warning, and contents whose carbon per kJ is far from that of
+  organic matter give a warning about their units.
+* `node_composition()`: the composition of every node in every sample from
+  estimates of *bmassa* (Amador Crespo and Rico 2026; version 0.6.0) of the
+  same populations in wet mass, energy and carbon, nitrogen or phosphorus:
+  the median conversion factor of each population, weighted by its wet
+  biomass. *bmassa* has no nitrogen or phosphorus for phytoplankton and no
+  detritus, whose composition comes in another table.
+* `flux_parameters(element_efficiencies = )`: the efficiencies with which
+  the consumers assimilate each element from each type of resource; by
+  default those of energy.
+* `example_composition`: illustrative composition of the nodes of the
+  example.
+
+## Minor changes
+
+* `summarize_indicators()` gives each indicator its own `uncertainty`.
+
 # bwebs 0.4.0
 
 ## New features

@@ -16,9 +16,10 @@ gray2015_gateway_calibration
 \description{
 The Bayesian calibration (\code{\link[=calibrate_links]{calibrate_links()}}, 4 chains of 4000 draws,
 ordered classes of evidence) of \link{gray2015} combined with \link{gateway}, with
-the default \code{\link[=matching_rule]{matching_rule()}}
-(every registry at every level, with the taxonomic decay of the pairs not
-inferred) and the 13 validation webs marked in \link{gray2015_sources}.
+the default \code{\link[=matching_rule]{matching_rule()}} (every registry at every level, the
+taxonomic decay of the pairs not inferred, predators by their diet
+profiles and the profiles in the probabilities) and the 13 validation
+webs marked in \link{gray2015_sources}.
 Studies 13 and 50 are left out together, and when each web is rebuilt the
 webs of GATEWAy that copy it are left out too (those holding at least 10\%
 of its links, alone or pooled by publication). In the cross-validation of
@@ -27,9 +28,20 @@ the 12 webs other than Tuesday Lake, Gray + GATEWAy had a Brier score of
 \itemize{
 \item GloBI (free classes of evidence; GloBI cannot be bundled; adding
 GATEWAy to Gray + GloBI gave 0.2013), and with the ordered classes of
-this calibration 0.2044, against 0.2104 and 0.1978. Use it with
-\code{\link[=sample_metawebs]{sample_metawebs()}} or \code{\link[=link_probabilities]{link_probabilities()}} for metawebs built with the
-same rule from \code{combine_registries(gray2015, gateway)}.
+this calibration 0.2044, against 0.2104 and 0.1978. Fitted again in
+version 0.6.0, after the correction of three homonyms of \link{gateway} (in the
+same cross-validation, 0.2086 before the correction and 0.2061 after it),
+and with the defaults of 0.6.0 (with the masses of the 12 webs and
+maximum likelihood, 0.1947 against 0.2014 with those of 0.5.0). Use it
+with \code{\link[=sample_metawebs]{sample_metawebs()}} or \code{\link[=link_probabilities]{link_probabilities()}} for metawebs built
+with the same rule from \code{combine_registries(gray2015, gateway)}.
 }
+}
+\details{
+With the body masses of the taxa of the validation webs (from GATEWAy,
+Brose et al. 2005 and \emph{cheddar}; not included, only the counts by mass
+ratio are), it also holds the models fitted with the weights of the size
+term estimated (\code{size_estimated}), which \code{\link[=sample_metawebs]{sample_metawebs()}} uses by
+default with masses (\code{size_weights}).
 }
 \keyword{datasets}

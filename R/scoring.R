@@ -10,7 +10,17 @@
 #' the pairs without an inferred link take probability 0 or, with
 #' `decay = TRUE` in the rule, the probability of their evidence under the
 #' decay model fitted to the other systems, and the predictions are compared
-#' with the links recorded in the web.
+#' with the links recorded in the web. With the profiles in the
+#' probabilities (`profile_prior` of the rule), the probabilities include the
+#' term of the diet profile of each pair, with the coefficients fitted to the
+#' other systems and the profiles of the registry without the system left out
+#' (see [validate_rule()]). With the effect of predation (`predation = TRUE`
+#' in [validate_rule()]), it is fitted to the other systems too. With the
+#' masses of the validation webs, the probabilities of the predation pairs
+#' include the size term: with its weights fitted to the other systems with
+#' the models (`size_weights = "estimated"`, the default), or with the fixed
+#' weights of `size_model`, added to the models fitted without it
+#' (`"fixed"`).
 #'
 #' @param validation A [validate_rule()] result.
 #' @param method,monotone,prior_sd,prior_sigma,n_chains,n_iter,n_warmup,quadrature
@@ -19,6 +29,12 @@
 #'   2 random-walk steps per draw instead of 20: the scores only need the
 #'   posterior mean of the probabilities; those of the ordered classes,
 #'   `monotone = TRUE`, make 10, as in [calibrate_links()]).
+#' @param size_model With the masses of the validation webs, the size model
+#'   of the size term: its curve and, with `size_weights = "fixed"`, its
+#'   weights (see [calibrate_links()]); `NULL` (default) uses [size_model].
+#' @param size_weights With the masses of the validation webs, `"estimated"`
+#'   or `"fixed"` weights of the size term (see [sample_metawebs()]); `NULL`
+#'   (default), the estimated ones.
 #' @param seed `NULL` (default) to use the current random number stream, or a
 #'   number. When given, the result is reproducible and the global random
 #'   number stream is restored afterwards.
@@ -34,7 +50,17 @@
 #'   and `recall`;
 #' * `summary`: one row with the number of webs and the mean of each score
 #'   over webs (`brier_se`: its standard error);
-#' * `probabilities`: the probability of each class used for each web;
+#' * `probabilities`: the probability of each class used for each web (in a
+#'   new system; with the profiles in the probabilities, for a consumer whose
+#'   diet profile records the type of the resource in every study);
+#' * `profile` (with the profiles in the probabilities, otherwise `NULL`):
+#'   the coefficient of the diet profile fitted for each web, for the
+#'   inferred links (`links`) and, with `profile_prior = "all"`, for the pairs
+#'   of the decay (`decay`);
+#' * `predation` (with `predation = TRUE` in the validation, otherwise
+#'   `NULL`) and `size` (with the masses of the validation webs and
+#'   `size_weights = "estimated"`): the effect of predation and the weights of
+#'   the size term fitted for each web, as `profile`;
 #' * `settings`: the rule and the options used.
 #'
 #' @details
@@ -68,82 +94,150 @@
 #' score_rule(v, seed = 1)
 score_rule <- function(validation, method = "bayes", monotone = TRUE, prior_sd = 1.5,
                        prior_sigma = 2.5, n_chains = 2L, n_iter = 500L, n_warmup = 500L,
-                       quadrature = 20L, seed = NULL, quiet = TRUE) {
+                       quadrature = 20L, size_model = NULL, size_weights = NULL, seed = NULL,
+                       quiet = TRUE) {
   if (!inherits(validation, "bwebs_validation")) {
     abort_input("`validation` must be created with validate_rule().")
   }
   check_choice(method, c("bayes", "ml"))
+  if (!is.null(size_weights)) check_choice(size_weights, c("fixed", "estimated"))
   check_flag(monotone)
   check_number(seed, allow_null = TRUE)
   check_flag(quiet)
   webs <- validation$webs
   counts <- validation$counts
   decay <- validation$decay
+  prior <- profile_prior_of(validation$settings$rule) != "none"
+  sized <- !is.null(counts$log_mass_ratio)
+  if (sized) {
+    size_model <- check_size_model(size_model)
+  } else if (!is.null(size_model)) {
+    abort_input(paste("`size_model` is only used when the validation has the masses of its taxa",
+                      "(validate_rule(masses = ))."))
+  } else if (identical(size_weights, "estimated")) {
+    abort_input(paste("Estimated weights of the size term need the masses of the taxa of the",
+                      "validation webs (validate_rule(masses = ))."))
+  }
+  fixed <- sized && identical(size_weights, "fixed")
+  estimated <- sized && !fixed
+  fit_model <- if (estimated) size_model
+  # with the fixed weights, the models are fitted to the counts summed over
+  # the mass ratios and the size term is added to their probabilities
+  fit_counts <- if (fixed) sum_over_masses(counts, c("predicted", "observed")) else counts
+  fit_decay_counts <- if (fixed) sum_over_masses(decay, c("pairs", "observed")) else decay
+  # covariates of the rows of the counts of a web, for a fit
+  row_covariates <- function(x, fit_centre) {
+    X <- count_covariates(x, fit_model, fit_centre)
+    lapply(stats::setNames(colnames(X), colnames(X)), function(k) X[, k])
+  }
   run <- function() {
     rows <- lapply(seq_len(nrow(webs)), function(k) {
       w <- webs[k, ]
       out_ids <- strsplit(w$left_out, ", ", fixed = TRUE)[[1]]
-      train <- counts[!counts$study_id %in% out_ids, , drop = FALSE]
+      train <- fit_counts[!fit_counts$study_id %in% out_ids, , drop = FALSE]
       test <- counts[counts$study_id == w$study_id, , drop = FALSE]
       if (!quiet) message(sprintf("Scoring web %s (%d/%d)", w$study_id, k, nrow(webs)))
-      p <- if (nrow(train) && sum(train$predicted) > 0) {
+      fit <- NULL
+      if (nrow(train) && sum(train$predicted) > 0) {
         fit <- if (method == "ml") {
-          fit_calibration(train, quadrature, monotone = monotone)
+          fit_calibration(train, quadrature, monotone = monotone, size_model = fit_model)
         } else {
           fit_calibration_bayes(train, prior_sd, prior_sigma, as.integer(n_chains),
                                 as.integer(n_iter), as.integer(n_warmup), quadrature, seed = NULL,
-                                monotone = monotone, thin = 10L)
+                                monotone = monotone, thin = 10L, size_model = fit_model)
         }
-        stats::setNames(fit$coefficients$p_new, fit$coefficients$evidence_class)
+        p <- stats::setNames(fit$coefficients$p_new, fit$coefficients$evidence_class)
       } else {
-        numeric(0)
+        p <- numeric(0)
+      }
+      p_test <- if (!is.null(fit) && (fixed || length(fit$theta) > nrow(fit$coefficients) + 1L)) {
+        class_rows_probability(fit, test$evidence_class, row_covariates(test, fit$size_centre))
+      }
+      if (fixed && !is.null(p_test)) {
+        p_test <- size_shift_rows(p_test, test$log_mass_ratio, test$predator,
+                                  size_model$weights[["rule"]], size_model)
       }
       # pairs not inferred: probability of the decay model fitted to the other systems
       background <- NULL
+      fd <- NULL
       if (!is.null(decay)) {
         background <- decay[decay$study_id == w$study_id, , drop = FALSE]
-        train_d <- decay[!decay$study_id %in% out_ids, , drop = FALSE]
+        train_d <- fit_decay_counts[!fit_decay_counts$study_id %in% out_ids, , drop = FALSE]
         background$p <- if (nrow(background) && nrow(train_d) && sum(train_d$pairs) > 0) {
           fd <- fit_decay(train_d, method = method, prior_sd = prior_sd, prior_sigma = prior_sigma,
                           n_chains = as.integer(n_chains), n_iter = as.integer(n_iter),
                           n_warmup = as.integer(n_warmup), quadrature = quadrature,
-                          thin = 2L)
-          decay_p_new_of(fd, background, n_nodes = w$n_nodes)
+                          thin = 2L, size_model = fit_model)
+          pb <- decay_p_new_of(fd, background, n_nodes = w$n_nodes,
+                               cov = row_covariates(background, fd$size_centre))
+          if (fixed) {
+            pb <- size_shift_rows(pb, background$log_mass_ratio, background$predator,
+                                  size_model$weights[["decay"]], size_model)
+          }
+          pb
         } else {
           rep(0, nrow(background))
         }
       }
       others <- webs[!webs$study_id %in% out_ids, , drop = FALSE]
       p_ref <- if (nrow(others)) mean(others$n_recorded / others$n_pairs) else NA_real_
+      coef_of <- function(x) if (is.null(x)) NA_real_ else x$estimate
+      side_of <- function(side) {
+        if (is.null(fd)) return(NULL)
+        ef <- fd$effects[fd$effects$side == side, , drop = FALSE]
+        if (nrow(ef)) ef
+      }
       list(score = web_brier(test, p, w$n_pairs, w$n_recorded, w$n_predicted,
-                             w$n_predicted_observed, p_ref, background),
+                             w$n_predicted_observed, p_ref, background, p_rows = p_test),
            p = data.frame(study_id = rep(w$study_id, length(p)), evidence_class = names(p),
-                          p = unname(p), stringsAsFactors = FALSE))
+                          p = unname(p), stringsAsFactors = FALSE),
+           profile = if (prior) {
+             data.frame(study_id = w$study_id, links = coef_of(fit$profile),
+                        decay = coef_of(side_of("profile")), stringsAsFactors = FALSE)
+           },
+           predation = if (!is.null(counts$predation)) {
+             data.frame(study_id = w$study_id, links = coef_of(fit$predation),
+                        decay = coef_of(side_of("predation")), stringsAsFactors = FALSE)
+           },
+           size = if (estimated) {
+             data.frame(study_id = w$study_id, links = coef_of(fit$size),
+                        decay = coef_of(side_of("size")), stringsAsFactors = FALSE)
+           })
     })
     list(score = do.call(rbind, lapply(rows, `[[`, "score")),
-         p = do.call(rbind, lapply(rows, `[[`, "p")))
+         p = do.call(rbind, lapply(rows, `[[`, "p")),
+         profile = do.call(rbind, lapply(rows, `[[`, "profile")),
+         predation = do.call(rbind, lapply(rows, `[[`, "predation")),
+         size = do.call(rbind, lapply(rows, `[[`, "size")))
   }
   res <- if (is.null(seed)) run() else withr::with_seed(seed, run())
   out <- cbind(webs[c("study_id", "left_out", "n_pairs", "n_recorded", "n_predicted",
                       "n_predicted_observed")], res$score)
   structure(
     list(webs = out, summary = score_summary(out), probabilities = res$p,
+         profile = res$profile, predation = res$predation, size = res$size,
          settings = list(rule = validation$settings$rule, decay = !is.null(decay),
                          method = method, monotone = monotone, prior_sd = prior_sd,
                          prior_sigma = prior_sigma, n_chains = n_chains, n_iter = n_iter,
-                         n_warmup = n_warmup, seed = seed)),
+                         n_warmup = n_warmup, seed = seed,
+                         size_model = if (sized) size_model,
+                         size_weights = if (sized) {
+                           if (fixed) "fixed" else "estimated"
+                         })),
     class = "bwebs_score"
   )
 }
 
 # Brier score and companions of one web from its counts by class (`test`),
-# the probability of each class (`p`, named), the web totals and the
-# reference probability given to every pair by the null model (`p_ref`).
-# `background`: NULL (the pairs not inferred have probability 0) or the
-# decay counts of the web with the probability `p` of each profile.
+# the probability of each class (`p`, named) or of each row of the counts
+# (`p_rows`, with the diet profiles; NA for a class without a coefficient),
+# the web totals and the reference probability given to every pair by the
+# null model (`p_ref`). `background`: NULL (the pairs not inferred have
+# probability 0) or the decay counts of the web with the probability `p` of
+# each row.
 web_brier <- function(test, p, n_pairs, n_recorded, n_predicted, n_predicted_observed, p_ref,
-                      background = NULL) {
-  pc <- unname(p[test$evidence_class])
+                      background = NULL, p_rows = NULL) {
+  pc <- if (is.null(p_rows)) unname(p[test$evidence_class]) else p_rows
   uncal <- is.na(pc)
   pc[uncal] <- 0
   inferred <- sum(test$observed * (1 - pc)^2 + (test$predicted - test$observed) * pc^2)
@@ -192,6 +286,14 @@ print.bwebs_score <- function(x, ...) {
   if (s$n_uncalibrated > 0) {
     cat(sprintf("  %d inferred link(s) of classes without data in the other systems (p = 0)\n",
                 s$n_uncalibrated))
+  }
+  if (!is.null(x$settings$size_weights)) {
+    cat(sprintf("  size term of the predation pairs: %s\n",
+                if (identical(x$settings$size_weights, "fixed")) {
+                  "fixed weights of the size model"
+                } else {
+                  "weights estimated in each refit"
+                }))
   }
   invisible(x)
 }
@@ -341,7 +443,11 @@ print.bwebs_comparison <- function(x, n = 10, ...) {
 #' @param masses `NULL` (default, no size term) or the body masses of the
 #'   nodes, a vector named by `node_id` (see [sample_metawebs()]).
 #' @param size_model The effect of the predator/prey mass ratio used with
-#'   `masses`; `NULL` (default) uses [size_model].
+#'   `masses` and the fixed weights; `NULL` (default) uses [size_model]. With
+#'   `size_weights = "estimated"` the curve is that of the calibration.
+#' @param size_weights With `masses`, the weights of the size term:
+#'   `"estimated"` by the calibration or `"fixed"`; `NULL` (default), the
+#'   estimated ones when the calibration has them (see [sample_metawebs()]).
 #'
 #' @return An object of class `bwebs_web_score`, a list with `summary` (one
 #'   row: pairs evaluated, observed, predicted and predicted-and-observed
@@ -361,10 +467,14 @@ print.bwebs_comparison <- function(x, n = 10, ...) {
 #' pairs without an inferred link probability 0 or, with `decay = TRUE` in
 #' the rule, the probability of their evidence for the taxonomic decay in a
 #' new system (`p_new` of the decay model of the calibration, for a web of
-#' as many nodes as are evaluated). With
+#' as many nodes as are evaluated). With the profiles in the probabilities
+#' (`profile_prior` of the rule), they include the term of the diet profile
+#' of each pair (see [link_probabilities()]). With
 #' `masses`, the logit of those probabilities is shifted by the size term of
 #' each predation pair, with the weights of `size_model` (see
-#' [sample_metawebs()]). The scores are those of [score_rule()]; the null
+#' [sample_metawebs()]) or, with `size_weights = "estimated"`, with the models
+#' fitted with the size term and the weights of each posterior draw, before
+#' averaging. The scores are those of [score_rule()]; the null
 #' model gives every pair the mean connectance of the validation webs of the
 #' calibration.
 #'
@@ -379,10 +489,14 @@ print.bwebs_comparison <- function(x, n = 10, ...) {
 #' present <- tuesday_lake_community$node_id[tuesday_lake_community$sample_id == "TL84"]
 #' score_metaweb(mw, gray2015_gateway_calibration, tl84, nodes = present)
 score_metaweb <- function(metaweb, calibration, observed, nodes = NULL, uncalibrated = "exclude",
-                          masses = NULL, size_model = NULL) {
+                          masses = NULL, size_model = NULL, size_weights = NULL) {
   if (!inherits(metaweb, "bwebs_metaweb")) abort_input("`metaweb` must be created with build_metaweb().")
   if (!inherits(calibration, "bwebs_calibration")) {
     abort_input("`calibration` must be created with calibrate_links().")
+  }
+  if (!is.null(size_weights)) check_choice(size_weights, c("fixed", "estimated"))
+  if (!is.null(masses)) {
+    calibration <- calibration_for_weights(calibration, size_weights, size_model)
   }
   if (!rules_compatible(metaweb$settings$rule, calibration$settings$rule)) {
     abort_input("The calibration was fitted with a different matching rule from the one that built the metaweb.")
@@ -411,20 +525,15 @@ score_metaweb <- function(metaweb, calibration, observed, nodes = NULL, uncalibr
   e <- metaweb$edges[!metaweb$edges$cannibal & metaweb$edges$resource %in% nodes &
                        metaweb$edges$consumer %in% consumers, , drop = FALSE]
   st <- link_status(e, calibration, uncalibrated)
-  p <- link_class_probability(calibration, st$class_used, "random")
+  use_size <- !is.null(masses)
+  sz <- if (use_size) size_setup(metaweb, calibration, masses, size_model)
+  p <- link_class_probability(calibration, st$class_used, "random",
+                              pair_covariates(metaweb, calibration$theta, e,
+                                              if (use_size && sz$links) sz, "links"))
   p[st$status == "manual"] <- 1
   p[st$status == "uncalibrated_kept"] <- 1
   p[st$status == "uncalibrated_excluded"] <- 0
-  use_size <- !is.null(masses)
-  if (use_size) {
-    size_model <- check_size_model(size_model)
-    log_masses <- check_masses(masses, metaweb$nodes$node_id)
-    animal <- metaweb$nodes$node_id[metaweb$nodes$role == "consumer"]
-    shifted <- function(q, resource, consumer, weight) {
-      size_shift_probability(q, resource, consumer, weight, size_model, log_masses, animal)
-    }
-    p <- shifted(p, e$resource, e$consumer, size_model$weights[["rule"]])
-  }
+  if (use_size && !sz$links) p <- sz$shift(p, e$resource, e$consumer, "rule")
   key <- function(r, c) paste(r, c, sep = "\u001f")
   obs_key <- key(obs$resource, obs$consumer)
   e_obs <- key(e$resource, e$consumer) %in% obs_key
@@ -441,9 +550,10 @@ score_metaweb <- function(metaweb, calibration, observed, nodes = NULL, uncalibr
     }
     cand <- metaweb$decay[metaweb$decay$resource %in% nodes &
                             metaweb$decay$consumer %in% consumers, , drop = FALSE]
-    cand$p <- decay_p_new_of(calibration$decay, cand, n_nodes = length(nodes))
-    if (use_size) cand$p <- shifted(cand$p, cand$resource, cand$consumer,
-                                    size_model$weights[["decay"]])
+    cand$p <- decay_p_new_of(calibration$decay, cand, n_nodes = length(nodes),
+                             cov = pair_covariates(metaweb, calibration$decay$theta, cand,
+                                                   if (use_size && sz$decay) sz, "decay"))
+    if (use_size && !sz$decay) cand$p <- sz$shift(cand$p, cand$resource, cand$consumer, "decay")
   }
   cand_key <- if (is.null(cand)) character(0) else key(cand$resource, cand$consumer)
   missed <- obs[!obs_key %in% c(key(e$resource, e$consumer), cand_key), , drop = FALSE]
@@ -482,7 +592,8 @@ score_metaweb <- function(metaweb, calibration, observed, nodes = NULL, uncalibr
   structure(list(summary = summary, pairs = pairs,
                  settings = list(rule = metaweb$settings$rule, decay = !is.null(cand),
                                  uncalibrated = uncalibrated,
-                                 size_model = if (use_size) size_model)),
+                                 size_model = if (use_size) sz$model,
+                                 size_weights = if (use_size) size_weights_of(calibration, sz$model))),
             class = "bwebs_web_score")
 }
 
@@ -499,9 +610,8 @@ print.bwebs_web_score <- function(x, ...) {
                 s$expected_background, as.integer(s$n_missed)))
   }
   if (!is.null(x$settings$size_model)) {
-    w <- x$settings$size_model$weights
-    cat(sprintf("  size term: weight %.2g on the inferred links, %.2g on the pairs of the decay\n",
-                w[["rule"]], w[["decay"]]))
+    cat(sprintf("  size term: weight %s on the inferred links, %s on the pairs of the decay\n",
+                size_weight_label(x$settings, "rule"), size_weight_label(x$settings, "decay")))
   }
   invisible(x)
 }

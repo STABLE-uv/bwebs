@@ -36,7 +36,9 @@
 #' (and, with `system = "random"` in [sample_metawebs()], the variation
 #' between systems, and with `parameter_uncertainty = TRUE` the uncertainty
 #' of the calibration coefficients) and, for the fluxes of populations drawn
-#' with each realization, that of the biomasses (`"biomass"`). They do not
+#' with each realization, that of the biomasses (`"biomass"`), and for the
+#' fluxes of carbon, nitrogen and phosphorus with a composition drawn with
+#' each realization, that of the composition (`"composition"`). They do not
 #' include the sampling error of the community data.
 #'
 #' @export
@@ -94,7 +96,8 @@ summarize_indicators <- function(x, indicators = NULL, samples = NULL, by = NULL
     group_key <- group_key[group_key %in% v$.group]
   }
   deterministic <- is_deterministic(x)
-  uncertainty <- uncertainty_label(x)
+  uncertainty <- stats::setNames(vapply(indicators, function(i) uncertainty_label(x, i),
+                                        character(1)), indicators)
   probs <- c((1 - level) / 2, (1 + level) / 2)
   rows <- vector("list", length(group_key) * length(indicators))
   k <- 0L
@@ -128,7 +131,7 @@ summarize_indicators <- function(x, indicators = NULL, samples = NULL, by = NULL
       rows[[k]] <- data.frame(
         .g = g, indicator = ind, estimate = est, median = med, sd = sdv, lower = lo,
         upper = hi, level = if (deterministic) NA_real_ else level,
-        interval = if (deterministic) "none" else "credible", uncertainty = uncertainty,
+        interval = if (deterministic) "none" else "credible", uncertainty = uncertainty[[ind]],
         n_draws = length(draws), n_missing = n_na, n_omitted = n_omitted,
         status = if (ok) "ok" else "missing_values", stringsAsFactors = FALSE
       )
@@ -291,13 +294,16 @@ is_deterministic <- function(x) {
 # Components of the uncertainty of the draws: the links (and, with
 # system = "random", the variation between systems and, with
 # parameter_uncertainty = TRUE, the coefficients) and, for the fluxes with
-# populations drawn with each realization, the biomasses.
-uncertainty_label <- function(x) {
+# populations drawn with each realization, the biomasses and, for the fluxes
+# of elements with a composition drawn with each realization, the composition.
+uncertainty_label <- function(x, indicator = NULL) {
   if (is_deterministic(x)) return("not_quantified")
   s <- x$settings
   draws <- identical(s$source, "draws")
+  element <- !is.null(indicator) && grepl("_(carbon|nitrogen|phosphorus)$", indicator)
   paste(c(if (draws) "link_inference",
           if (draws && identical(s$system, "random")) "between_system",
           if (draws && isTRUE(s$parameter_uncertainty)) "parameter",
-          if (isTRUE(s$population_draws)) "biomass"), collapse = "+")
+          if (isTRUE(s$population_draws)) "biomass",
+          if (element && isTRUE(s$composition_draws)) "composition"), collapse = "+")
 }

@@ -15,12 +15,19 @@ probability (\code{\link[=link_probabilities]{link_probabilities()}}), samples p
 those probabilities (\code{\link[=sample_metawebs]{sample_metawebs()}}), summarises their topological
 indicators for every sample of a community (\code{\link[=calc_indicators]{calc_indicators()}},
 \code{\link[=summarize_indicators]{summarize_indicators()}}) and computes their energy fluxes with the
-approach of \emph{fluxweb} (Gauzens et al. 2019; \code{\link[=calc_fluxes]{calc_fluxes()}}).
+approach of \emph{fluxweb} (Gauzens et al. 2019; \code{\link[=calc_fluxes]{calc_fluxes()}}) and, with the
+composition of the nodes, their fluxes of carbon, nitrogen and phosphorus
+(Barnes et al. 2018; \code{\link[=node_composition]{node_composition()}}).
 }
 \references{
 Amador Crespo P, Rico A (2026) \emph{bwebs}: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.4.0.
+Trophic Interactions. R package version 0.6.0.
 \url{https://github.com/STABLE-uv/bwebs}
+
+Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
+de Ruiter P, Brose U (2018) Energy flux: the link between multitrophic
+biodiversity and ecosystem functioning. \emph{Trends in Ecology & Evolution}
+33: 186-197. \doi{10.1016/j.tree.2017.12.007}
 
 Gauzens B, Barnes A, Giling DP, Hines J, Jochum M, Lefcheck JS, Rosenbaum
 B, Wang S, Brose U (2019) \emph{fluxweb}: an R package to easily estimate energy

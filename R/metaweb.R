@@ -36,10 +36,15 @@
 #'   with a recorded diet in the network at the level at which it was
 #'   resolved; `n_resource_known`: distinct resource taxa among the records
 #'   of the resource node whose consumer is a node of the network),
-#'   `cannibal` (logical) and `extrapolated` (logical);
+#'   `cannibal` (logical), `extrapolated` (logical) and, with the profiles in
+#'   the probabilities (`profile_prior` of [matching_rule()]),
+#'   `profile_frequency` (the frequency with which the diet profile of the
+#'   consumer records the type of the resource);
 #' * `nodes`: the nodes with the levels used in each role
-#'   (`resource_level_used`, `consumer_level_used`) and whether the evidence
-#'   threshold was met;
+#'   (`resource_level_used`, `consumer_level_used`), whether the evidence
+#'   threshold was met and whether they were treated as predators
+#'   (`predator`, from their prey or their diet profile: `predator_source`;
+#'   see `climb_predators` and `predator_from` in [matching_rule()]);
 #' * `adjacency`: an integer matrix resource (rows) x consumer (columns)
 #'   with 1 for a link;
 #' * `decay` (with `decay = TRUE` in the rule, otherwise `NULL`): the pairs
@@ -47,7 +52,11 @@
 #'   the taxonomic decay, with their evidence (`consumer_level`,
 #'   `resource_level`, `generic`; see [matching_rule()]): every pair whose
 #'   consumer is a consumer node without a manual diet, except cannibalism,
-#'   the links and the pairs removed by `manual_links`;
+#'   the links and the pairs removed by `manual_links` (with `profile_prior =
+#'   "all"`, also with their `profile_frequency`);
+#' * `profiles` (with `predator_from = "profile"` or the profiles in the
+#'   probabilities, otherwise `NULL`): the diet profiles of the consumer nodes
+#'   ([diet_profiles()]);
 #' * `settings`: the rule and the registries used;
 #' * `diagnostics`: nodes left without links (`unlinked`), and whether the
 #'   levels converged.
@@ -114,12 +123,23 @@ metaweb_core <- function(nodes, registry, ml, prefilter = "any", decay = FALSE) 
   regs <- sort(unique(registry$registry), method = "radix")
   n_studies <- length(unique(registry$study_id))
   full <- registry
+  # diet profiles of the consumers, from the whole registry: for the
+  # predators of the matching and for the link probabilities
+  by_profile <- identical(rule$predator_from, "profile") && rule$mode != "fixed" &&
+    !rule$climb_predators
+  prior <- profile_prior_of(rule) != "none"
+  prof <- if (by_profile || prior) rule_profiles(nodes, full, rule, warn = prefilter == "any")
+  pred <- if (by_profile) profile_predators(nodes, prof, rule)
   registry <- registry[relevant_rows(registry, nodes, rule, sides = prefilter), , drop = FALSE]
   rx <- registry_index(registry)
-  m <- compute_matching(nodes, rx, rule)
+  m <- compute_matching(nodes, rx, rule, predators = pred)
   edges <- build_edges(nodes, registry, rx, m, rule)
   basal_ids <- nodes$node_id[nodes$role %in% c("producer", "detritus")]
   edges <- curate_edges(edges, ml, basal_ids)
+  if (prior) {
+    edges$profile_frequency <- pair_frequency(prof, node_diet_types(nodes), edges$resource,
+                                              edges$consumer)
+  }
   adj <- edges_to_adjacency(edges, nodes$node_id)
   nodes_out <- as_plain_data_frame(unclass(nodes))
   nodes_out$resource_level_used <- m$res_level
@@ -127,14 +147,26 @@ metaweb_core <- function(nodes, registry, ml, prefilter = "any", decay = FALSE) 
   nodes_out$resource_threshold_met <- m$res_met
   nodes_out$consumer_threshold_met <- m$con_met
   nodes_out$predator <- m$predator
+  nodes_out$predator_source <- if (rule$mode == "fixed" || rule$climb_predators) {
+    rep(NA_character_, nrow(nodes_out))
+  } else if (is.null(pred)) {
+    ifelse(nodes_out$role == "consumer", "prey", NA_character_)
+  } else {
+    ifelse(nodes_out$role != "consumer", NA_character_,
+           ifelse(is.na(pred), "prey", "profile"))
+  }
   nodes_out$n_res_direct <- unname(rowSums(m$Rd))
   nodes_out$n_res_downward <- unname(rowSums(m$Rw))
   nodes_out$n_con_direct <- unname(rowSums(m$Cd))
   nodes_out$n_con_downward <- unname(rowSums(m$Cw))
-  candidates <- if (decay) decay_candidates(nodes, full, edges, ml, rule) else NULL
+  candidates <- if (decay) {
+    decay_candidates(nodes, full, edges, ml, rule,
+                     profiles = if (profile_prior_of(rule) == "all") prof)
+  }
   structure(
     list(
       edges = edges, nodes = nodes_out, adjacency = adj, decay = candidates,
+      profiles = prof,
       settings = list(rule = rule, registries = regs, n_records = n_records,
                       n_studies = n_studies),
       diagnostics = list(unlinked = unlinked_nodes(nodes_out, adj, rule$manual_diet),
@@ -318,10 +350,11 @@ curate_edges <- function(edges, ml, basal_ids) {
 # every resource -> consumer pair whose consumer is a consumer node without a
 # manual diet, except cannibalism, the links of the metaweb and the pairs
 # removed by manual links; with the evidence of decay_evidence().
-decay_candidates <- function(nodes, registry, edges, ml, rule) {
+decay_candidates <- function(nodes, registry, edges, ml, rule, profiles = NULL) {
   empty <- data.frame(resource = character(), consumer = character(),
                       consumer_level = character(), resource_level = character(),
                       generic = logical(), stringsAsFactors = FALSE)
+  if (!is.null(profiles)) empty$profile_frequency <- numeric()
   consumers <- nodes$node_id[nodes$role == "consumer" & !nodes$node_id %in% rule$manual_diet]
   if (!length(consumers)) return(empty)
   pairs <- expand.grid(resource = nodes$node_id, consumer = consumers, stringsAsFactors = FALSE)
@@ -333,6 +366,10 @@ decay_candidates <- function(nodes, registry, edges, ml, rule) {
   if (!nrow(pairs)) return(empty)
   prof <- decay_profiles(nodes, registry, rule, consumers = unique(pairs$consumer))
   out <- cbind(pairs, decay_evidence(prof, pairs$resource, pairs$consumer))
+  if (!is.null(profiles)) {
+    out$profile_frequency <- pair_frequency(profiles, node_diet_types(nodes), out$resource,
+                                            out$consumer)
+  }
   out <- out[order(out$consumer, out$resource, method = "radix"), , drop = FALSE]
   rownames(out) <- NULL
   out

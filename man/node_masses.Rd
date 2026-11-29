@@ -34,7 +34,8 @@ realization). In a simulation of \emph{bmassa}, \code{sample_col} and
 row is its abundance times its mean mass in each draw.}
 
 \item{sample_col, node_col, draw_col, biomass_col, mass_col}{Columns of the
-populations (the draw and mass columns may be absent).}
+populations and of the composition (the draw and mass columns may be
+absent).}
 
 \item{n_draws}{\code{NULL} (default: all the draws of the populations) or the
 number of draws to return (the first ones), such as the \code{n_draws} of
@@ -68,7 +69,7 @@ head(m[!is.na(m)])
 }
 \references{
 Amador Crespo P, Rico A (2026) \emph{bmassa}: Biomass of Aquatic Taxa from
-Abundances and Body Sizes. R package version 0.5.0.
+Abundances and Body Sizes. R package version 0.7.0.
 \url{https://github.com/STABLE-uv/bmassa}
 }
 \seealso{

@@ -270,9 +270,21 @@ decay_profile_id <- function(consumer_level, resource_level, generic) {
     (match(resource_level, decay_levels) - 1L) * 2L + as.integer(generic) + 1L
 }
 
-# Pairs and recorded links of each evidence profile of a web.
-decay_count_table <- function(study, evidence, observed) {
+# Pairs and recorded links of each evidence profile of a web and, with
+# `covariates` (a data frame with the rounded frequencies of the diet
+# profiles, the mass ratios and kinds of predator, or some of them), of each
+# of their combinations within each evidence profile.
+decay_count_table <- function(study, evidence, observed, covariates = NULL) {
   id <- decay_profile_id(evidence$consumer_level, evidence$resource_level, evidence$generic)
+  if (!is.null(covariates)) {
+    cells <- count_by(id, covariates, observed)
+    out <- cbind(data.frame(study_id = rep(study, nrow(cells)), stringsAsFactors = FALSE),
+                 decay_all_profiles()[cells$group, , drop = FALSE],
+                 cells[names(covariates)],
+                 data.frame(pairs = cells$n, observed = cells$y))
+    rownames(out) <- NULL
+    return(out)
+  }
   n <- tabulate(id, 80L)
   y <- tabulate(id[observed], 80L)
   k <- which(n > 0L)
@@ -297,17 +309,37 @@ decay_resource_group <- function(rl) c(1L, 1L, 1L, 1L, 2L, 3L, 4L, 5L)[rl]
 
 # Parameters: the logit of a pair whose consumer is resolved at its family
 # and whose resource is not related to its recorded diet (in a web of 50
-# nodes); the steps down for consumers resolved at their order, class,
-# phylum or as any consumer; the steps up for resources related at the
-# phylum, class, order and within the family (all steps >= 0); the effect of
-# a record of a generic group that applies to the resource (added); with
-# web_size = TRUE, the effect of the log of the number of nodes of the web
-# relative to 50 (decay_web_size()); and the log standard deviation of the
+# nodes, with a consumer whose diet profile records the type of the resource
+# in every study); the steps down for consumers resolved at their order,
+# class, phylum or as any consumer; the steps up for resources related at
+# the phylum, class, order and within the family (all steps >= 0); the
+# effect of a record of a generic group that applies to the resource
+# (added); with web_size = TRUE, the effect of the log of the number of nodes
+# of the web relative to 50 (decay_web_size()); with profile = TRUE, the
+# coefficient of the diet profile (profile_x()); with predation = TRUE, the
+# effect of an animal resource; with size_term = TRUE, the weight of the
+# size term of the predation pairs; and the log standard deviation of the
 # web effect.
-decay_names <- function(web_size = FALSE) {
+decay_names <- function(web_size = FALSE, profile = FALSE, size_term = FALSE, predation = FALSE) {
   c("intercept", paste0("step_consumer_", decay_consumer_levels[-1L]),
     paste0("step_resource_", rev(decay_resource_groups[-5L])), "generic",
-    if (web_size) "web_size", "log_sigma")
+    if (web_size) "web_size", if (profile) "profile", if (predation) "predation",
+    if (size_term) "size_term", "log_sigma")
+}
+
+# Positions of the optional parameters of the decay model in theta (NA when
+# absent): by name, or for unnamed parameters of a model without the diet
+# profile and the size term, by their number. `size`: the size of the web;
+# `predation`: the effect of an animal resource; `size_term`: the weight of
+# the size term of the predation pairs.
+decay_terms <- function(theta) {
+  nm <- names(theta)
+  if (is.null(nm)) {
+    return(list(size = if (length(theta) == 12L) 11L else NA_integer_, profile = NA_integer_,
+                predation = NA_integer_, size_term = NA_integer_))
+  }
+  list(size = match("web_size", nm), profile = match("profile", nm),
+       predation = match("predation", nm), size_term = match("size_term", nm))
 }
 
 # Covariate of the size of a web: log(number of nodes / 50).
@@ -325,49 +357,71 @@ decay_level_effects <- function(theta) {
 # Linear predictor of evidence profiles given by the index of their consumer
 # level (cl, in decay_consumer_levels), of their resource group (rg, in
 # decay_resource_groups) and whether a generic record applies (g), in a web
-# whose size covariate is z (used when theta has the web_size parameter).
-# With design = TRUE, also its derivatives with respect to theta (without
-# log_sigma).
-decay_linear <- function(theta, cl, rg, g, z = 0, design = FALSE) {
+# whose size covariate is z (used when theta has the web_size parameter),
+# with the covariates x of the diet profile (used when theta has the profile
+# parameter), a of predation (1 for an animal resource; used when theta has
+# the predation parameter) and s of the size term (the centred effect of the
+# mass ratio; used when theta has the size_term parameter). With design =
+# TRUE, also its derivatives with respect to theta (without log_sigma).
+decay_linear <- function(theta, cl, rg, g, z = 0, x = 0, design = FALSE, s = 0, a = 0) {
   ef <- decay_level_effects(theta)
-  with_size <- length(theta) == 12L
+  tm <- decay_terms(theta)
   eta <- ef$consumer[cl] + ef$resource[rg] + ef$generic * g +
-    if (with_size) theta[[11L]] * z else 0
+    if (!is.na(tm$size)) theta[[tm$size]] * z else 0
+  if (!is.na(tm$profile)) eta <- eta + theta[[tm$profile]] * x
+  if (!is.na(tm$predation)) eta <- eta + theta[[tm$predation]] * a
+  if (!is.na(tm$size_term)) eta <- eta + theta[[tm$size_term]] * s
   if (!design) return(eta)
   D <- matrix(0, length(eta), length(theta) - 1L)
   D[, 1L] <- 1
   for (k in 2:5) D[, k] <- -as.numeric(cl >= k)
   for (k in 1:4) D[, k + 5L] <- as.numeric(rg <= 5L - k)
   D[, 10L] <- as.numeric(g)
-  if (with_size) D[, 11L] <- z
+  if (!is.na(tm$size)) D[, tm$size] <- z
+  if (!is.na(tm$profile)) D[, tm$profile] <- x
+  if (!is.na(tm$predation)) D[, tm$predation] <- a
+  if (!is.na(tm$size_term)) D[, tm$size_term] <- s
   list(eta = eta, D = D)
 }
 
-# Derivatives of the effects (consumer levels, resource groups, generic)
-# with respect to theta, for the delta method.
+# Derivatives of the effects (consumer levels, resource groups, generic, and
+# the size of the web, the diet profile and the weight of the size term when
+# present) with respect to theta, for the delta method.
 decay_effect_jacobian <- function(theta) {
-  with_size <- length(theta) == 12L
-  J <- matrix(0, 11L + with_size, length(theta))
+  tm <- decay_terms(theta)
+  extra <- c(tm$size, tm$profile, tm$predation, tm$size_term)
+  extra <- extra[!is.na(extra)]
+  J <- matrix(0, 11L + length(extra), length(theta))
   J[1:5, 1L] <- 1
   for (c in 2:5) J[c, 2:c] <- -1
   for (r in 1:4) J[5L + r, 6:(10L - r)] <- 1
   J[11L, 10L] <- 1
-  if (with_size) J[12L, 11L] <- 1
+  for (k in seq_along(extra)) J[11L + k, extra[k]] <- 1
   J
 }
 
 # Evidence profiles of each web of a table of decay counts, with the size
-# covariate of the web (0 when the counts have no `web_nodes`).
-decay_webs <- function(counts) {
+# covariate of the web (0 when the counts have no `web_nodes`), the
+# covariate of the diet profile of each row (0 when the counts have no
+# `profile_frequency`), that of predation (0 without a column `predation`)
+# and, with `size_model`, the centred effect of the size term of each row
+# (count_covariates(); 0 when the counts have no `log_mass_ratio`), with the
+# centre as attribute "centre".
+decay_webs <- function(counts, size_model = NULL, centre = NULL) {
   ids <- sort(unique(counts$study_id), method = "radix")
+  X <- count_covariates(counts, size_model, centre)
+  col <- function(name, r) if (name %in% colnames(X)) X[r, name] else 0
   out <- lapply(ids, function(w) {
-    d <- counts[counts$study_id == w, , drop = FALSE]
+    r <- which(counts$study_id == w)
+    d <- counts[r, , drop = FALSE]
     list(cl = match(d$consumer_level, decay_consumer_levels),
          rg = decay_resource_group(match(d$resource_level, decay_levels)), g = d$generic,
          y = d$observed, m = d$pairs,
-         z = if (is.null(d$web_nodes)) 0 else decay_web_size(d$web_nodes[1L]))
+         z = if (is.null(d$web_nodes)) 0 else decay_web_size(d$web_nodes[1L]),
+         x = col("profile", r), a = col("predation", r), s = col("size_term", r))
   })
   names(out) <- ids
+  attr(out, "centre") <- attr(X, "centre")
   out
 }
 
@@ -376,12 +430,12 @@ decay_webs <- function(counts) {
 # quadrature as in marginal_loglik(), and its gradient with respect to theta.
 decay_marginal <- function(theta, webs, gh, gradient = FALSE) {
   K <- length(theta)
-  sigma <- exp(theta[[K]])
+  sigma <- web_sigma(theta[[K]])
   lw <- log(gh$w) + gh$x^2
   total <- 0
   grad <- numeric(K)
   for (w in webs) {
-    ed <- decay_linear(theta, w$cl, w$rg, w$g, w$z, design = gradient)
+    ed <- decay_linear(theta, w$cl, w$rg, w$g, w$z, w$x, design = gradient, s = w$s, a = w$a)
     eta <- if (gradient) ed$eta else ed
     md <- web_mode(eta, sigma, w$y, w$m)
     s <- 1 / sqrt(-md$curvature)
@@ -405,25 +459,32 @@ decay_marginal <- function(theta, webs, gh, gradient = FALSE) {
 
 # Fit of the decay model to the counts of validate_rule() (its `decay`
 # table; with a column `web_nodes`, the model has the effect of the size of
-# the web): maximum marginal likelihood ("ml") or posterior by the adaptive
-# random-walk Metropolis of calibrate_links() ("bayes"). Priors: intercept,
-# generic and web size ~ N(0, prior_sd^2), steps ~ half-N(0, prior_sd^2), sigma ~
+# the web, with a column `profile_frequency`, the coefficient of the diet
+# profile, with a column `predation`, the effect of predation, and with the
+# mass ratios and `size_model`, the weight of the size term): maximum marginal
+# likelihood ("ml") or posterior by the adaptive random-walk Metropolis of
+# calibrate_links() ("bayes"). Priors: intercept, generic, web size, profile,
+# predation and size term ~ N(0, prior_sd^2), steps ~ half-N(0, prior_sd^2), sigma ~
 # half-N(0, prior_sigma^2). At most `max_draws` posterior draws are kept,
 # evenly spaced.
 fit_decay <- function(counts, method = "bayes", prior_sd = 1.5, prior_sigma = 2.5,
                       n_chains = 4L, n_iter = 2000L, n_warmup = 1000L, quadrature = 20L,
-                      seed = NULL, max_draws = 4000L, thin = 20L) {
+                      seed = NULL, max_draws = 4000L, thin = 20L, size_model = NULL) {
   if (!nrow(counts) || sum(counts$pairs) == 0) {
     abort_input("No pair without an inferred link in the validation webs: nothing to fit.")
   }
-  webs <- decay_webs(counts)
   with_size <- !is.null(counts$web_nodes)
-  pn <- decay_names(with_size)
+  with_profile <- !is.null(counts$profile_frequency)
+  with_pred <- !is.null(counts$predation)
+  with_term <- !is.null(size_model) && !is.null(counts$log_mass_ratio)
+  webs <- decay_webs(counts, if (with_term) size_model)
+  pn <- decay_names(with_size, with_profile, with_term, with_pred)
   K <- length(pn)
+  n_extra <- with_size + with_profile + with_pred + with_term
   steps <- 2:9
   gh <- gauss_hermite(quadrature)
-  lower <- c(-30, rep(0, 8L), -30, if (with_size) -30, -10)
-  upper <- c(30, rep(20, 8L), 30, if (with_size) 30, 5)
+  lower <- c(-30, rep(0, 8L), -30, rep(-30, n_extra), -10)
+  upper <- c(30, rep(20, 8L), 30, rep(30, n_extra), 5)
   lp <- function(theta, gradient = FALSE) {
     if (any(!is.finite(theta)) || any(theta < lower) || any(theta > upper)) return(-Inf)
     ll <- decay_marginal(theta, webs, gh, gradient = gradient)
@@ -439,7 +500,7 @@ fit_decay <- function(counts, method = "bayes", prior_sd = 1.5, prior_sigma = 2.
   }
   rate <- sum(counts$observed) / sum(counts$pairs)
   start <- stats::setNames(c(stats::qlogis(min(max(rate, 1e-3), 0.5)), rep(0.5, 8L), 0,
-                             if (with_size) 0, 0), pn)
+                             rep(0, n_extra), 0), pn)
   cache <- new.env(parent = emptyenv())
   fg <- function(t) {
     t <- pmin(pmax(t, lower), upper)
@@ -504,7 +565,9 @@ fit_decay <- function(counts, method = "bayes", prior_sd = 1.5, prior_sigma = 2.
   th <- if (is.null(draws)) matrix(theta, 1L, K, dimnames = list(NULL, pn)) else draws
   # effects of the levels
   eff <- t(apply(th, 1L, function(t) {
-    c(unlist(decay_level_effects(t), use.names = FALSE), if (with_size) t[[11L]])
+    c(unlist(decay_level_effects(t), use.names = FALSE), if (with_size) t[["web_size"]],
+      if (with_profile) t[["profile"]], if (with_pred) t[["predation"]],
+      if (with_term) t[["size_term"]])
   }))
   if (is.null(draws)) {
     est <- eff[1L, ]
@@ -520,30 +583,36 @@ fit_decay <- function(counts, method = "bayes", prior_sd = 1.5, prior_sigma = 2.
     hi <- q[2L, ]
   }
   effects <- data.frame(side = c(rep("consumer", 5L), rep("resource", 5L), "generic",
-                                 if (with_size) "web"),
+                                 if (with_size) "web", if (with_profile) "profile",
+                                 if (with_pred) "predation", if (with_term) "size"),
                         level = c(decay_consumer_levels, decay_resource_groups, "generic",
-                                  if (with_size) "log(nodes / 50)"),
+                                  if (with_size) "log(nodes / 50)",
+                                  if (with_profile) "frequency",
+                                  if (with_pred) "animal resource",
+                                  if (with_term) "weight of the size term"),
                         estimate = unname(est), std_error = unname(se), lower = unname(lo),
                         upper = unname(hi), stringsAsFactors = FALSE)
   prof <- decay_probability_table(th, counts)
   sigma <- exp(theta[[K]])
   web_effect <- vapply(webs, function(w) {
-    web_mode(decay_linear(theta, w$cl, w$rg, w$g, w$z), sigma, w$y, w$m)$u
+    web_mode(decay_linear(theta, w$cl, w$rg, w$g, w$z, w$x, s = w$s, a = w$a), sigma, w$y, w$m)$u
   }, numeric(1))
   list(effects = effects, probabilities = prof,
        sigma = if (is.null(draws)) sigma else mean(exp(draws[, K])), theta = theta, vcov = V,
-       draws = draws, web_effect = web_effect, converged = converged, information_pd = info_pd,
+       draws = draws, web_effect = web_effect, size_centre = attr(webs, "centre"),
+       converged = converged, information_pd = info_pd,
        message = if (is.null(opt$message)) NA_character_ else opt$message, rhat = rhat,
        ess = ess, acceptance = acceptance)
 }
 
 # Probability of every evidence profile (decay_all_profiles()) with a web
 # effect of 0 (`p_average`) and in a new system (`p_new`), in a web of 50
-# nodes, averaged over the rows of `th` (draws, or a single row of
-# estimates), and the number of webs, pairs and recorded links behind each
-# profile in `counts`.
+# nodes (and for a consumer whose diet profile records the type of the
+# resource in every study), averaged over the rows of `th` (draws, or a
+# single row of estimates), and the number of webs, pairs and recorded links
+# behind each profile in `counts`.
 decay_probability_table <- function(th, counts = NULL) {
-  if (is.null(dim(th))) th <- matrix(th, nrow = 1L)
+  if (is.null(dim(th))) th <- matrix(th, nrow = 1L, dimnames = list(NULL, names(th)))
   K <- ncol(th)
   prof <- decay_all_profiles()
   cl <- match(prof$consumer_level, decay_consumer_levels)
@@ -644,39 +713,83 @@ p_new_matrix <- function(E, sigma, n = 30L) {
 # Probability of the profiles of a table with columns consumer_level,
 # resource_level and generic: in a new system (system = "random", as
 # decay_p_new_of()), or with a system effect of 0 ("average") or of a given
-# value, averaged over the posterior draws, in a web of `n_nodes` nodes.
-decay_probability_of <- function(fit, x, n_nodes = 50, system = "random") {
-  if (identical(system, "random")) return(decay_p_new_of(fit, x, n_nodes))
-  id <- decay_profile_id(x$consumer_level, x$resource_level, x$generic)
-  if (!length(id)) return(numeric(0))
-  th <- if (is.null(fit$draws)) matrix(fit$theta, nrow = 1L) else fit$draws
-  u <- sort(unique(id))
-  ap <- decay_all_profiles()[u, , drop = FALSE]
-  cl <- match(ap$consumer_level, decay_consumer_levels)
-  rg <- decay_resource_group(match(ap$resource_level, decay_levels))
-  z <- decay_web_size(n_nodes)
+# value, averaged over the posterior draws, in a web of `n_nodes` nodes,
+# with the covariates `cov` of the rows (a list with any of `profile`,
+# `predation` and `size_term`; NULL: 0).
+decay_probability_of <- function(fit, x, n_nodes = 50, system = "random", cov = NULL) {
+  if (identical(system, "random")) return(decay_p_new_of(fit, x, n_nodes, cov))
   s <- if (identical(system, "average")) 0 else system
-  E <- matrix(vapply(seq_len(nrow(th)), function(d) {
-    decay_linear(th[d, ], cl, rg, ap$generic, z)
-  }, numeric(length(u))), length(u))
-  rowMeans(stats::plogis(E + s))[match(id, u)]
+  decay_rows_probability(fit, x, n_nodes, cov, function(E, th) rowMeans(stats::plogis(E + s)))
 }
 
 # Probability in a new system of the profiles of a table with columns
 # consumer_level, resource_level and generic, from a fit_decay() result (or
 # the `decay` element of a calibration), in a web of `n_nodes` nodes (only
-# used by a model with the effect of the size of the web).
-decay_p_new_of <- function(fit, x, n_nodes = 50) {
+# used by a model with the effect of the size of the web), with the
+# covariates `cov` of the rows (a list with any of `profile`, `predation`
+# and `size_term`, each used by a model with its coefficient; NULL: 0).
+decay_p_new_of <- function(fit, x, n_nodes = 50, cov = NULL) {
   id <- decay_profile_id(x$consumer_level, x$resource_level, x$generic)
-  th <- if (is.null(fit$draws)) matrix(fit$theta, nrow = 1L) else fit$draws
-  if (ncol(th) < 12L || !length(id)) return(fit$probabilities$p_new[id])
-  u <- sort(unique(id))
-  ap <- decay_all_profiles()[u, , drop = FALSE]
+  tm <- decay_terms(fit$theta)
+  used <- used_covariates(fit$theta, cov)
+  if (!length(id) || (is.na(tm$size) && !length(used))) {
+    return(fit$probabilities$p_new[id])
+  }
+  decay_rows_probability(fit, x, n_nodes, cov, function(E, th) {
+    rowMeans(p_new_matrix(E, exp(th[, ncol(th)])))
+  })
+}
+
+# Covariates of `cov` (a list of vectors named profile, predation,
+# size_term) that a model with parameters `theta` uses.
+used_covariates <- function(theta, cov) {
+  if (is.null(cov)) return(character(0))
+  nm <- names(cov)[!vapply(cov, is.null, logical(1))]
+  intersect(c("profile", "predation", "size_term"), intersect(nm, names(theta)))
+}
+
+# Probability of the rows of `x` (columns consumer_level, resource_level and
+# generic) with the covariates `cov` (see decay_p_new_of()), by
+# `summarise(E, th)` of the linear predictors E of their distinct
+# combinations (rows) in every draw of th (columns): the posterior draws, at
+# most 1000 of them with a covariate, or the estimates.
+decay_rows_probability <- function(fit, x, n_nodes, cov, summarise) {
+  id <- decay_profile_id(x$consumer_level, x$resource_level, x$generic)
+  if (!length(id)) return(numeric(0))
+  used <- used_covariates(fit$theta, cov)
+  th <- probability_rows(fit$draws, fit$theta, if (length(used)) 1000L else Inf)
+  vals <- lapply(c(profile = "profile", predation = "predation", size_term = "size_term"),
+                 function(k) if (k %in% used) cov[[k]] else rep(0, length(id)))
+  if (length(used)) {
+    key <- paste(id, vals$profile, vals$predation, vals$size_term)
+    first <- !duplicated(key)
+    uid <- id[first]
+    u <- lapply(vals, `[`, first)
+    pos <- match(key, key[first])
+  } else {
+    uid <- sort(unique(id))
+    u <- list(profile = 0, predation = 0, size_term = 0)
+    pos <- match(id, uid)
+  }
+  ap <- decay_all_profiles()[uid, , drop = FALSE]
   cl <- match(ap$consumer_level, decay_consumer_levels)
   rg <- decay_resource_group(match(ap$resource_level, decay_levels))
   z <- decay_web_size(n_nodes)
   E <- matrix(vapply(seq_len(nrow(th)), function(d) {
-    decay_linear(th[d, ], cl, rg, ap$generic, z)
-  }, numeric(length(u))), length(u))
-  rowMeans(p_new_matrix(E, exp(th[, ncol(th)])))[match(id, u)]
+    decay_linear(th[d, ], cl, rg, ap$generic, z, u$profile, s = u$size_term, a = u$predation)
+  }, numeric(length(uid))), length(uid))
+  summarise(E, th)[pos]
+}
+
+# Rows of parameters over which probabilities are averaged: the posterior
+# draws (at most `max_draws` of them, evenly spaced) or the estimates (one
+# row), with the names of the parameters.
+probability_rows <- function(draws, theta, max_draws = Inf) {
+  if (is.null(draws)) {
+    return(matrix(theta, 1L, length(theta), dimnames = list(NULL, names(theta))))
+  }
+  if (nrow(draws) > max_draws) {
+    draws <- draws[unique(round(seq(1, nrow(draws), length.out = max_draws))), , drop = FALSE]
+  }
+  draws
 }

@@ -15,14 +15,32 @@
 #' Markov chain Monte Carlo.
 #' With `decay = TRUE` in the rule (the default), a second model of the same
 #' form gives a probability to the pairs without an inferred link, from their
-#' evidence for the taxonomic distance decay (see [matching_rule()]).
+#' evidence for the taxonomic distance decay (see [matching_rule()]). With
+#' the profiles in the probabilities (`profile_prior` of the rule), the model
+#' of the classes (and, with `"all"`, the decay) has a coefficient for the
+#' frequency with which the diet profile of the consumer records the type of
+#' the resource. With the body masses of the taxa of the validation webs
+#' (`masses` of [validate_rule()]), both models are fitted twice: without the
+#' size term, as without masses, and with the weight of the size term of the
+#' predation pairs estimated (`size_estimated`). [sample_metawebs()],
+#' [link_probabilities()], [score_metaweb()] and [score_rule()] choose
+#' between them with `size_weights`: the models fitted with its weights
+#' (`"estimated"`, the default when the calibration has them), or the fixed
+#' weights of the size model added to the models without the size term
+#' (`"fixed"`).
 #'
 #' @param x A [validate_rule()] result, or a registry in the format of
 #'   [as_registry()]; with a registry, [validate_rule()] is run first with
-#'   `sources`, `groups` and `rule`.
-#' @param sources,groups,rule Passed to [validate_rule()] when `x` is a
-#'   registry; with a validation they are taken from it and must not be given.
-#'   The calibration only applies to metawebs built with the same rule.
+#'   `sources`, `groups`, `rule` and `masses`.
+#' @param sources,groups,rule,predation,masses Passed to [validate_rule()]
+#'   when `x` is a registry; with a validation they are taken from it and
+#'   must not be given. The calibration only applies to metawebs built with
+#'   the same rule.
+#' @param size_model With the masses of the validation webs, the curve of the
+#'   size term (a size model such as [size_model], whose curves by kind of
+#'   predator are used when it has them) whose weights are estimated in
+#'   `size_estimated`; `NULL` (default) uses [size_model]. Its own weights are
+#'   not used.
 #' @param method `"bayes"` (default): posterior by MCMC with the priors below;
 #'   `"ml"`: maximum marginal likelihood with a normal approximation.
 #' @param monotone If `TRUE` (default), a closer class of evidence is never
@@ -51,19 +69,34 @@
 #'   95% credible interval, or estimate, standard error and Wald interval with
 #'   `method = "ml"`; `p_average`, the probability in a web with effect 0;
 #'   `p_new`, the probability in a new system, averaged over web effects; and
-#'   the number of `webs`, `predicted` and `observed` links);
+#'   the number of `webs`, `predicted` and `observed` links; with the
+#'   profiles in the probabilities, the probabilities are those of a consumer
+#'   whose diet profile records the type of the resource in every study);
+#' * `profile` (with the profiles in the probabilities, otherwise `NULL`):
+#'   the coefficient of the diet profile for the inferred links (`estimate`,
+#'   `std_error`, `lower`, `upper`, as for the classes);
+#' * `predation` (with `predation = TRUE` in the validation, otherwise
+#'   `NULL`): the effect of an animal resource on the logit of the inferred
+#'   links, as `profile`;
+#' * `size` (in `size_estimated`, otherwise `NULL`): the weight of the size
+#'   term for the inferred links, as `profile`;
 #' * `sigma`: standard deviation of the web effect (posterior mean, or
 #'   estimate);
-#' * `theta` and `vcov`: class coefficients and `log_sigma` (posterior means,
-#'   or estimates) and their covariance (posterior, or inverse observed
-#'   information);
+#' * `theta` and `vcov`: class coefficients, the coefficient of the diet
+#'   profile (`profile`, with the profiles in the probabilities), the effect
+#'   of predation (`predation`), the weight of the size term (`size_term`, in
+#'   `size_estimated`) and `log_sigma` (posterior means, or estimates) and
+#'   their covariance (posterior, or inverse observed information);
 #' * `draws`: matrix of posterior draws of `theta` (`NULL` with
 #'   `method = "ml"`);
-#' * `counts` and `webs`: from the validation, with the web effects
-#'   (conditional modes at `theta`);
+#' * `counts` and `webs`: from the validation (with masses, the counts summed
+#'   over the mass ratios, and in `size_estimated` the counts by mass ratio),
+#'   with the web effects (conditional modes at `theta`);
 #' * `decay` (with `decay = TRUE` in the rule, otherwise `NULL`): the model
 #'   of the pairs without an inferred link, a list with `effects` (one row
-#'   per consumer level, resource level and for generic records, with the
+#'   per consumer level, resource level and for generic records, and for the
+#'   size of the web, the diet profile, predation and the weight of the size
+#'   term when the model has them, with the
 #'   effect on the logit scale as `estimate`, `std_error`, `lower` and
 #'   `upper`, as for the classes), `probabilities` (every evidence profile,
 #'   with `p_average`, `p_new` and the number of `webs`, `pairs` and
@@ -71,8 +104,16 @@
 #'   4000 posterior draws, evenly spaced; `NULL` with `method = "ml"`),
 #'   `counts` (from the validation), `webs` (pairs, recorded links and web
 #'   effect of each validation web) and `diagnostics`;
+#' * `size_estimated` (with masses in the validation, otherwise `NULL`): the
+#'   calibration fitted with the weights of the size term, an object of the
+#'   same class whose `size`, `theta` (with `size_term`), effects of the decay
+#'   (row `"size"`) and `settings` hold them; the other elements are those of
+#'   the models without the size term;
 #' * `settings` (rule, sources, groups, exclusions, registries, method,
-#'   `monotone`, priors, chains)
+#'   `monotone`, priors, chains and, in `size_estimated`, the `size_model`
+#'   whose weights were estimated and the means of its effect over the
+#'   predation pairs of the validation webs subtracted from it,
+#'   `size_centre`, for the inferred links and the pairs of the decay)
 #'   and `diagnostics` (convergence, positive-definite information at the
 #'   mode, `rhat` and `ess` of every parameter, acceptance rate of each chain,
 #'   classes without data).
@@ -147,6 +188,55 @@
 #' random-walk steps per draw kept, with the proposals of the steps
 #' reflected at 0. Its web effect is independent of that of the classes.
 #'
+#' Diet profiles. With `profile_prior = "links"` in the rule, the counts of
+#' each class are split by the frequency \eqn{f} with which the diet profile
+#' of the consumer, from the registry without the system left out, records
+#' the type of the resource, and the linear predictor gains \eqn{\beta (f -
+#' 1)}{beta (f - 1)}, with \eqn{\beta \sim N(0, s_\alpha^2)}{beta ~ N(0,
+#' prior_sd^2)} (`profile`); with `"all"`, so do the groups of the decay,
+#' with a coefficient of their own (the `"profile"` row of the effects of the
+#' decay). The class coefficients and the probabilities of the evidence
+#' profiles are then those of a consumer whose profile records the type of
+#' the resource in every study (\eqn{f = 1}).
+#'
+#' Predation. With `predation = TRUE` in the validation, the linear predictor
+#' of every inferred link whose resource is an animal gains \eqn{\delta \sim
+#' N(0, s_\alpha^2)}{delta ~ N(0, prior_sd^2)} (`predation`), and so do the
+#' pairs of the decay, with a coefficient of their own (the `"predation"` row
+#' of its effects); the class coefficients and the probabilities of the
+#' evidence profiles are then those of a resource that is not an animal. The
+#' links that the rule infers to animals (the prey of the relatives of a
+#' predator) are recorded much less often than those to producers and
+#' detritus of the same class, but how much less varies widely among webs:
+#' in the cross-validation of the 12 webs (left out by system), this effect
+#' made the Brier score worse by 0.03 to 0.05, and that of Tuesday Lake by
+#' 0.10 to 0.23, so it is off by default and kept for analyses.
+#'
+#' Size term. With the masses of the validation webs, the models are fitted
+#' to the counts summed over the mass ratios (as without masses), to which the
+#' fixed weights of the size model are added in [sample_metawebs()], and
+#' again for `size_estimated`: the linear predictor of every inferred link
+#' whose resource is an animal and whose two taxa have a mass gains
+#' \eqn{w\, (g(x) - \bar g)}{w (g(x) - g_mean)}, where \eqn{x =
+#' \log_{10}(M_{consumer} / M_{resource})}{x = log10(M_consumer /
+#' M_resource)} (rounded to one decimal in the validation), \eqn{g(x) = b (x
+#' - x^*)^2 \le 0}{g(x) = b (x - x_opt)^2 <= 0} is the curve of `size_model`
+#' (of the kind of predator of the consumer when it has curves by kind) and
+#' \eqn{\bar g}{g_mean} its mean over those links (weighted by their number),
+#' with \eqn{w \sim N(0, s_\alpha^2)}{w ~ N(0, prior_sd^2)} (`size`); the
+#' pairs of the decay gain a weight of their own (the `"size"` row of the
+#' effects of the decay), centred on the mean of their own predation pairs.
+#' Centred, the term moves probability among the predation pairs by their
+#' mass ratio, and a predation pair without masses takes the probability of
+#' the mean pair. [sample_metawebs()], [link_probabilities()] and
+#' [score_metaweb()] use these weights, the curve and the centres when given
+#' masses and `size_weights = "estimated"`. In the cross-validation of the 12
+#' webs, with the curve of [size_model], the estimated weights (about 1.1 to
+#' 1.3 for the inferred links and 0.3 for the pairs of the decay) scored as
+#' the fixed weights of [size_model] (0.25 and 1), and as well or better on
+#' Tuesday Lake; the fixed weights, not centred, lower the probability of
+#' every predation pair and give sparser webs.
+#'
 #' Interpretation. The probability is that of observing a link in a
 #' comparable, well-studied community; because the validation webs miss rare
 #' links, it is a lower bound for the existence of the link. In the
@@ -184,20 +274,30 @@
 #' cal <- calibrate_links(v, seed = 1)
 #' cal
 calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
-                            method = "bayes", monotone = TRUE, prior_sd = 1.5, prior_sigma = 2.5,
-                            n_chains = 4L, n_iter = 2000L, n_warmup = 1000L,
+                            predation = FALSE, masses = NULL, size_model = NULL,
+                            method = "bayes", monotone = TRUE, prior_sd = 1.5,
+                            prior_sigma = 2.5, n_chains = 4L, n_iter = 2000L, n_warmup = 1000L,
                             quadrature = 20L, seed = NULL, quiet = FALSE) {
   if (inherits(x, "bwebs_validation")) {
-    if (!missing(sources) || !is.null(groups) || !missing(rule)) {
-      abort_input(paste("`sources`, `groups` and `rule` are taken from the validation;",
-                        "do not give them with a validate_rule() result."))
+    if (!missing(sources) || !is.null(groups) || !missing(rule) || !missing(predation) ||
+        !is.null(masses)) {
+      abort_input(paste("`sources`, `groups`, `rule`, `predation` and `masses` are taken from",
+                        "the validation; do not give them with a validate_rule() result."))
     }
     validation <- x
   } else {
     if (missing(sources)) {
       abort_input("`sources` must be a character vector of study identifiers (study_id).")
     }
-    validation <- validate_rule(x, sources = sources, groups = groups, rule = rule, quiet = quiet)
+    validation <- validate_rule(x, sources = sources, groups = groups, rule = rule,
+                                predation = predation, masses = masses, quiet = quiet)
+  }
+  sized <- !is.null(validation$counts$log_mass_ratio)
+  if (sized) {
+    size_model <- check_size_model(size_model)
+  } else if (!is.null(size_model)) {
+    abort_input(paste("`size_model` is only used when the validation has the masses of its taxa",
+                      "(validate_rule(masses = ))."))
   }
   check_choice(method, c("bayes", "ml"))
   check_flag(monotone)
@@ -209,14 +309,38 @@ calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
   check_number(quadrature, lower = 1)
   check_number(seed, allow_null = TRUE)
   check_flag(quiet)
+  fit_one <- function(v, size_model) {
+    calibration_fit(v, size_model = size_model, method = method, monotone = monotone,
+                    prior_sd = prior_sd, prior_sigma = prior_sigma,
+                    n_chains = as.integer(n_chains), n_iter = as.integer(n_iter),
+                    n_warmup = as.integer(n_warmup), quadrature = quadrature, seed = seed,
+                    quiet = quiet)
+  }
+  if (!sized) return(fit_one(validation, NULL))
+  # with masses: the models without the size term, fitted to the counts summed
+  # over the mass ratios (as without masses), for its fixed weights, and the
+  # models with its weights estimated
+  out <- fit_one(validation_without_masses(validation), NULL)
+  if (!quiet) message("Fitting the models with the weights of the size term")
+  out$size_estimated <- fit_one(validation, size_model)
+  out
+}
+
+# Calibration (a bwebs_calibration) of the counts of a validation: the model
+# of the classes and, with the decay, the model of the pairs not inferred;
+# with `size_model` (for a validation with the masses of its taxa), both with
+# the weight of the size term.
+calibration_fit <- function(validation, size_model, method, monotone, prior_sd, prior_sigma,
+                            n_chains, n_iter, n_warmup, quadrature, seed, quiet) {
+  sized <- !is.null(size_model)
   fit <- if (method == "ml") {
-    fit_calibration(validation$counts, quadrature, monotone = monotone)
+    fit_calibration(validation$counts, quadrature, monotone = monotone, size_model = size_model)
   } else {
     if (!quiet) message("Sampling the posterior of the calibration model")
     fit_calibration_bayes(validation$counts, prior_sd = prior_sd, prior_sigma = prior_sigma,
-                          n_chains = as.integer(n_chains), n_iter = as.integer(n_iter),
-                          n_warmup = as.integer(n_warmup), quadrature = quadrature, seed = seed,
-                          monotone = monotone)
+                          n_chains = n_chains, n_iter = n_iter, n_warmup = n_warmup,
+                          quadrature = quadrature, seed = seed, monotone = monotone,
+                          size_model = size_model)
   }
   webs <- validation$webs
   webs$web_effect <- fit$web_effect[match(webs$study_id, names(fit$web_effect))]
@@ -224,9 +348,9 @@ calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
   if (!is.null(validation$decay)) {
     if (!quiet) message("Fitting the taxonomic decay of the pairs not inferred")
     fd <- fit_decay(validation$decay, method = method, prior_sd = prior_sd,
-                    prior_sigma = prior_sigma, n_chains = as.integer(n_chains),
-                    n_iter = as.integer(n_iter), n_warmup = as.integer(n_warmup),
-                    quadrature = quadrature, seed = seed)
+                    prior_sigma = prior_sigma, n_chains = n_chains, n_iter = n_iter,
+                    n_warmup = n_warmup, quadrature = quadrature, seed = seed,
+                    size_model = size_model)
     dc <- validation$decay
     dw <- data.frame(study_id = webs$study_id, stringsAsFactors = FALSE)
     dw$pairs <- vapply(dw$study_id, function(w) sum(dc$pairs[dc$study_id == w]), numeric(1))
@@ -241,9 +365,10 @@ calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
   s <- validation$settings
   structure(
     list(
-      coefficients = fit$coefficients, sigma = fit$sigma, theta = fit$theta,
-      vcov = fit$vcov, draws = fit$draws, counts = validation$counts, webs = webs,
-      decay = decay,
+      coefficients = fit$coefficients, profile = fit$profile, predation = fit$predation,
+      size = fit$size, sigma = fit$sigma,
+      theta = fit$theta, vcov = fit$vcov, draws = fit$draws, counts = validation$counts,
+      webs = webs, decay = decay, size_estimated = NULL,
       settings = list(rule = s$rule, sources = s$sources, groups = s$groups,
                       exclusions = s$exclusions,
                       registries = s$registries, n_records = s$n_records,
@@ -252,7 +377,10 @@ calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
                       mcmc = if (method == "bayes") list(n_chains = as.integer(n_chains),
                                                          n_iter = as.integer(n_iter),
                                                          n_warmup = as.integer(n_warmup),
-                                                         seed = seed)),
+                                                         seed = seed),
+                      size_model = if (sized) size_model,
+                      size_centre = if (sized) c(links = fit$size_centre,
+                                                 decay = if (!is.null(decay)) fd$size_centre)),
       diagnostics = list(converged = fit$converged, information_pd = fit$information_pd,
                          message = fit$message, rhat = fit$rhat, ess = fit$ess,
                          acceptance = fit$acceptance,
@@ -263,19 +391,144 @@ calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
   )
 }
 
-# Matrices of observed (Y) and predicted (M) links, webs x classes.
-count_matrices <- function(counts) {
+# A validation with the masses of its taxa as it would be without them: the
+# counts of the classes and of the decay summed over the mass ratios and the
+# kinds of predator of their rows (in the same order), and its webs without
+# the coverage of the masses.
+validation_without_masses <- function(validation) {
+  out <- validation
+  out$counts <- sum_over_masses(validation$counts, c("predicted", "observed"))
+  if (!is.null(validation$decay)) {
+    out$decay <- sum_over_masses(validation$decay, c("pairs", "observed"))
+  }
+  out$webs <- validation$webs[setdiff(names(validation$webs), c("mass_coverage", "n_size_pairs"))]
+  out$settings$masses <- FALSE
+  out
+}
+
+# Rows of a table of counts summed over its columns log_mass_ratio and
+# predator: the totals (`totals`) of the rows that share every other column,
+# in the order of the first of them.
+sum_over_masses <- function(counts, totals) {
+  drop <- c("log_mass_ratio", "predator")
+  if (is.null(counts) || !any(drop %in% names(counts))) return(counts)
+  keys <- setdiff(names(counts), c(drop, totals))
+  key <- do.call(paste, c(unname(lapply(counts[keys], as.character)), sep = "\r"))
+  first <- !duplicated(key)
+  group <- match(key, key[first])
+  out <- counts[first, setdiff(names(counts), drop), drop = FALSE]
+  for (k in totals) out[[k]] <- unname(rowsum(counts[[k]], group, reorder = FALSE)[, 1L])
+  rownames(out) <- NULL
+  out
+}
+
+# Matrices of observed (Y) and predicted (M) links, webs x classes (summed
+# over the covariates), and the cells of the likelihood: for every web, the
+# class (index in `classes`), the covariates (matrix X, see
+# count_covariates()) and the recorded (y) and predicted (m) links of each
+# row of the counts. `covariates`: the names of the covariates, in the order
+# of their coefficients ("profile", "predation", "size_term"); `size_centre`:
+# the mean effect of the size term subtracted from it.
+count_matrices <- function(counts, size_model = NULL, centre = NULL) {
   if (nrow(counts) == 0L || sum(counts$predicted) == 0) {
     abort_input("No link was inferred in the validation webs: nothing to calibrate.")
   }
   classes <- evidence_classes[evidence_classes %in% counts$evidence_class]
   webs <- sort(unique(counts$study_id), method = "radix")
+  wi <- match(counts$study_id, webs)
+  ci <- match(counts$evidence_class, classes)
   Y <- M <- matrix(0, length(webs), length(classes), dimnames = list(webs, classes))
-  idx <- cbind(match(counts$study_id, webs), match(counts$evidence_class, classes))
-  Y[idx] <- counts$observed
-  M[idx] <- counts$predicted
-  list(Y = Y, M = M, classes = classes, webs = webs)
+  cell <- (ci - 1L) * length(webs) + wi
+  ys <- rowsum(counts$observed, cell)
+  ms <- rowsum(counts$predicted, cell)
+  Y[as.integer(rownames(ys))] <- ys[, 1L]
+  M[as.integer(rownames(ms))] <- ms[, 1L]
+  X <- count_covariates(counts, size_model, centre)
+  covs <- colnames(X)
+  cells <- lapply(seq_along(webs), function(w) {
+    r <- which(wi == w & counts$predicted > 0)
+    r <- r[do.call(order, c(list(ci[r]), lapply(covs, function(k) X[r, k]),
+                            list(method = "radix")))]
+    list(ci = ci[r], X = X[r, , drop = FALSE], y = counts$observed[r], m = counts$predicted[r])
+  })
+  list(Y = Y, M = M, classes = classes, webs = webs, cells = cells, covariates = covs,
+       profile = "profile" %in% covs, size_centre = attr(X, "centre"))
 }
+
+# Covariates of the rows of a table of counts (of the classes or of the
+# decay): a matrix with the columns that the counts allow, "profile"
+# (profile_x() of the frequencies, with a column `profile_frequency`),
+# "predation" (1 for an animal resource, with a column `predation`) and
+# "size_term" (with a column `log_mass_ratio` and a size model: the effect
+# g(x) of the size term of the mass ratios minus `centre`, by default its
+# mean over the predation pairs with a ratio, weighted by their number of
+# links or pairs, so that a predation pair without masses takes the effect
+# of the mean pair; 0 without a ratio), with the centre as attribute
+# "centre" (NULL without the size term).
+count_covariates <- function(counts, size_model = NULL, centre = NULL) {
+  covs <- c(if (!is.null(counts$profile_frequency)) "profile",
+            if (!is.null(counts$predation)) "predation",
+            if (!is.null(size_model) && !is.null(counts$log_mass_ratio)) "size_term")
+  X <- matrix(0, nrow(counts), length(covs), dimnames = list(NULL, covs))
+  if ("profile" %in% covs) X[, "profile"] <- profile_x(counts$profile_frequency)
+  if ("predation" %in% covs) X[, "predation"] <- as.numeric(counts$predation)
+  if ("size_term" %in% covs) {
+    ok <- !is.na(counts$log_mass_ratio)
+    g <- size_effect(size_model, counts$log_mass_ratio[ok], counts$predator[ok])
+    if (is.null(centre)) {
+      n <- if (!is.null(counts$predicted)) counts$predicted[ok] else counts$pairs[ok]
+      centre <- if (sum(n) > 0) sum(g * n) / sum(n) else 0
+    }
+    X[ok, "size_term"] <- g - centre
+    attr(X, "centre") <- centre
+  }
+  X
+}
+
+# Names of the parameters of the model of the classes: the class
+# coefficients, the coefficients of the covariates (`covariates`: "profile",
+# the diet profile, "predation", the effect of an animal resource, and
+# "size_term", the weight of the size term; TRUE for "profile" alone) and
+# the log standard deviation of the web effect.
+class_parameter_names <- function(classes, covariates = character(0)) {
+  c(classes, covariate_names(covariates), "log_sigma")
+}
+
+covariate_names <- function(covariates) {
+  if (isTRUE(covariates)) return("profile")
+  if (isFALSE(covariates)) return(character(0))
+  covariates
+}
+
+# Sum of the log binomial coefficients of the counts (a constant of the
+# likelihood).
+cells_lchoose <- function(cm) {
+  if (!length(cm$covariates)) return(sum(lchoose(cm$M, cm$Y)))
+  sum(vapply(cm$cells, function(w) sum(lchoose(w$m, w$y)), numeric(1)))
+}
+
+# Coefficient `name` of a covariate ("profile", "predation", "size_term"): estimate,
+# standard error and 95% interval (from the draws, or Wald from vcov); NULL
+# when the model does not have it.
+covariate_coefficient <- function(theta, V, draws, name = "profile") {
+  if (!name %in% names(theta)) return(NULL)
+  if (is.null(draws)) {
+    est <- theta[[name]]
+    se <- sqrt(max(V[name, name], 0))
+    lo <- est - 1.959964 * se
+    hi <- est + 1.959964 * se
+  } else {
+    d <- draws[, name]
+    est <- mean(d)
+    se <- stats::sd(d)
+    q <- stats::quantile(d, c(0.025, 0.975), names = FALSE)
+    lo <- q[1L]
+    hi <- q[2L]
+  }
+  data.frame(estimate = est, std_error = se, lower = lo, upper = hi)
+}
+
+profile_coefficient <- function(theta, V, draws) covariate_coefficient(theta, V, draws, "profile")
 
 # Classes of evidence ordered from the closest to the most distant relation
 # (with monotone = TRUE, a closer class never has a lower coefficient);
@@ -285,38 +538,49 @@ ordered_classes <- c("exact", "genus", "subfamily", "family", "order", "class", 
 # Monotone parametrisation of the coefficients of `classes` (in the order of
 # evidence_classes): the coefficient of the closest ordered class present,
 # the steps down to each next ordered class present (>= 0) and the
-# coefficients of the classes outside the order, then log_sigma. `alpha()`
-# maps it to the class coefficients and log_sigma; `steps` are the indices
-# of the steps.
-monotone_map <- function(classes) {
+# coefficients of the classes outside the order, then the coefficients of
+# the covariates (`covariates`, see class_parameter_names()), and
+# log_sigma. `alpha()` maps it to the class coefficients, the coefficients
+# of the covariates and log_sigma; `steps` are the indices of the steps.
+monotone_map <- function(classes, covariates = character(0)) {
+  covariates <- covariate_names(covariates)
+  nb <- length(covariates)
   ord <- ordered_classes[ordered_classes %in% classes]
   free <- setdiff(classes, ord)
   k <- length(ord)
-  pn <- c(if (k) ord[1L], if (k > 1L) paste0("step_", ord[-1L]), free, "log_sigma")
+  pn <- c(if (k) ord[1L], if (k > 1L) paste0("step_", ord[-1L]), free, covariates, "log_sigma")
+  np <- length(pn)
+  out_names <- class_parameter_names(classes, covariates)
+  C <- length(classes)
   steps <- if (k > 1L) 1L + seq_len(k - 1L) else integer(0)
   io <- match(ord, classes)
   ifr <- match(free, classes)
+  ib <- k + length(free) + seq_len(nb)
   alpha <- function(th) {
-    out <- numeric(length(classes) + 1L)
+    out <- numeric(length(out_names))
     if (k) out[io] <- th[[1L]] - cumsum(c(0, th[steps]))
     if (length(free)) out[ifr] <- th[k + seq_along(free)]
-    out[length(out)] <- th[[length(th)]]
-    stats::setNames(out, c(classes, "log_sigma"))
+    if (nb) out[C + seq_len(nb)] <- th[ib]
+    out[length(out)] <- th[[np]]
+    stats::setNames(out, out_names)
   }
   # derivative of alpha() with respect to th (alpha() is linear)
-  J <- matrix(0, length(classes) + 1L, length(pn))
+  J <- matrix(0, length(out_names), np)
   if (k) {
     J[io, 1L] <- 1
     for (s in seq_along(steps)) J[io[(s + 1L):k], steps[s]] <- -1
   }
   if (length(free)) J[cbind(ifr, k + seq_along(free))] <- 1
-  J[length(classes) + 1L, length(pn)] <- 1
+  if (nb) J[cbind(C + seq_len(nb), ib)] <- 1
+  J[length(out_names), np] <- 1
   # start: logits (one per class) made monotone by weighted isotonic
-  # regression (pool adjacent violators), and log_sigma
-  start <- function(logits, weights = rep(1, length(logits)), log_sigma = 0) {
+  # regression (pool adjacent violators), the coefficients of the covariates
+  # and log_sigma
+  start <- function(logits, weights = rep(1, length(logits)), log_sigma = 0,
+                    beta = rep(0, nb)) {
     lo <- isotonic_decreasing(logits[io], weights[io])
     st <- if (k > 1L) pmax(-diff(lo), 0.01) else numeric(0)
-    stats::setNames(c(if (k) lo[1L], st, logits[ifr], log_sigma), pn)
+    stats::setNames(c(if (k) lo[1L], st, logits[ifr], beta[seq_len(nb)], log_sigma), pn)
   }
   list(names = pn, steps = steps, alpha = alpha, J = J, start = start, ordered = ord, free = free)
 }
@@ -347,20 +611,23 @@ isotonic_decreasing <- function(x, w = rep(1, length(x))) {
 # web, fitted by maximum marginal likelihood (adaptive Gauss-Hermite). With
 # monotone = TRUE, the coefficients of the ordered classes never increase
 # with the distance of the relation (bounded steps); the standard errors
-# treat the steps at 0 as fixed.
-fit_calibration <- function(counts, quadrature, monotone = FALSE) {
-  if (monotone) return(fit_calibration_monotone(counts, quadrature))
-  cm <- count_matrices(counts)
+# treat the steps at 0 as fixed. With a column `profile_frequency` in the
+# counts, the model has the coefficient of the diet profile; with the mass
+# ratios of the predation pairs and `size_model`, the weight of the size
+# term.
+fit_calibration <- function(counts, quadrature, monotone = FALSE, size_model = NULL) {
+  if (monotone) return(fit_calibration_monotone(counts, quadrature, size_model))
+  cm <- count_matrices(counts, size_model)
   Y <- cm$Y
   M <- cm$M
   classes <- cm$classes
   C <- length(classes)
   gh <- gauss_hermite(quadrature)
-  lchoose_sum <- sum(lchoose(M, Y))
-  nll <- function(theta) -marginal_loglik(theta, Y, M, gh) - lchoose_sum
+  lchoose_sum <- cells_lchoose(cm)
+  nll <- function(theta) -marginal_loglik(theta, cm, gh) - lchoose_sum
   pooled <- (colSums(Y) + 0.5) / (colSums(M) + 1)
-  start <- c(stats::qlogis(pooled), log_sigma = 0)
-  names(start) <- c(classes, "log_sigma")
+  start <- c(stats::qlogis(pooled), rep(0, length(cm$covariates)), 0)
+  names(start) <- class_parameter_names(classes, cm$covariates)
   opt <- stats::optim(start, nll, method = "BFGS", control = list(maxit = 1000L, reltol = 1e-12))
   theta <- opt$par
   H <- stats::optimHess(theta, nll)
@@ -378,33 +645,38 @@ fit_calibration <- function(counts, quadrature, monotone = FALSE) {
     webs = unname(colSums(M > 0)), predicted = unname(colSums(M)), observed = unname(colSums(Y)),
     stringsAsFactors = FALSE
   )
-  list(coefficients = coefs, sigma = sigma, theta = theta, vcov = V, draws = NULL,
-       web_effect = web_effects(theta, Y, M),
+  list(coefficients = coefs, profile = profile_coefficient(theta, V, NULL),
+       predation = covariate_coefficient(theta, V, NULL, "predation"),
+       size = covariate_coefficient(theta, V, NULL, "size_term"), size_centre = cm$size_centre,
+       sigma = sigma,
+       theta = theta, vcov = V, draws = NULL, web_effect = web_effects(theta, cm),
        converged = opt$convergence == 0L, information_pd = info_pd,
        message = if (is.null(opt$message)) NA_character_ else opt$message,
        rhat = NULL, ess = NULL, acceptance = NULL, loglik = -opt$value)
 }
 
-fit_calibration_monotone <- function(counts, quadrature) {
-  cm <- count_matrices(counts)
+fit_calibration_monotone <- function(counts, quadrature, size_model = NULL) {
+  cm <- count_matrices(counts, size_model)
   Y <- cm$Y
   M <- cm$M
   classes <- cm$classes
   C <- length(classes)
-  mm <- monotone_map(classes)
+  mm <- monotone_map(classes, cm$covariates)
   K <- length(mm$names)
+  P <- C + length(cm$covariates) + 1L
   gh <- gauss_hermite(quadrature)
-  lchoose_sum <- sum(lchoose(M, Y))
-  nll <- function(th) -marginal_loglik(mm$alpha(th), Y, M, gh) - lchoose_sum
+  lchoose_sum <- cells_lchoose(cm)
+  nll <- function(th) -marginal_loglik(mm$alpha(th), cm, gh) - lchoose_sum
   lower <- rep(-30, K)
   lower[mm$steps] <- 0
   lower[K] <- -10
   upper <- c(rep(30, K - 1L), 5)
   # start from the unconstrained fit, made monotone
-  free_fit <- fit_calibration(counts, quadrature)
+  free_fit <- fit_calibration(counts, quadrature, size_model = size_model)
   w <- 1 / pmax(diag(free_fit$vcov)[seq_len(C)], 1e-4)
   w[!is.finite(w)] <- 1
-  th0 <- mm$start(free_fit$theta[seq_len(C)], w, free_fit$theta[["log_sigma"]])
+  th0 <- mm$start(free_fit$theta[seq_len(C)], w, free_fit$theta[["log_sigma"]],
+                  beta = free_fit$theta[cm$covariates])
   opt <- stats::optim(pmin(pmax(th0, lower), upper), nll, method = "L-BFGS-B",
                       lower = lower, upper = upper,
                       control = list(maxit = 5000L, factr = 1e5, ndeps = rep(1e-4, K)))
@@ -423,7 +695,7 @@ fit_calibration_monotone <- function(counts, quadrature) {
     Jf <- mm$J[, inner, drop = FALSE]
     V <- Jf %*% solve(H) %*% t(Jf)
   } else {
-    V <- matrix(NA_real_, C + 1L, C + 1L)
+    V <- matrix(NA_real_, P, P)
   }
   dimnames(V) <- list(names(theta), names(theta))
   alpha <- theta[seq_len(C)]
@@ -437,8 +709,11 @@ fit_calibration_monotone <- function(counts, quadrature) {
     webs = unname(colSums(M > 0)), predicted = unname(colSums(M)), observed = unname(colSums(Y)),
     stringsAsFactors = FALSE
   )
-  list(coefficients = coefs, sigma = sigma, theta = theta, vcov = V, draws = NULL,
-       web_effect = web_effects(theta, Y, M),
+  list(coefficients = coefs, profile = profile_coefficient(theta, V, NULL),
+       predation = covariate_coefficient(theta, V, NULL, "predation"),
+       size = covariate_coefficient(theta, V, NULL, "size_term"), size_centre = cm$size_centre,
+       sigma = sigma,
+       theta = theta, vcov = V, draws = NULL, web_effect = web_effects(theta, cm),
        converged = opt$convergence == 0L, information_pd = info_pd,
        message = if (is.null(opt$message)) NA_character_ else opt$message,
        rhat = NULL, ess = NULL, acceptance = NULL, loglik = -opt$value)
@@ -452,49 +727,51 @@ fit_calibration_monotone <- function(counts, quadrature) {
 # sampled by the reflecting random walk of the decay model (`thin` steps per
 # draw kept); the draws are returned as class coefficients.
 fit_calibration_bayes <- function(counts, prior_sd, prior_sigma, n_chains, n_iter, n_warmup,
-                                  quadrature, seed, monotone = FALSE, thin = 10L) {
+                                  quadrature, seed, monotone = FALSE, thin = 10L,
+                                  size_model = NULL) {
   if (monotone) {
     return(fit_calibration_bayes_monotone(counts, prior_sd, prior_sigma, n_chains, n_iter,
-                                          n_warmup, quadrature, seed, thin))
+                                          n_warmup, quadrature, seed, thin, size_model))
   }
-  cm <- count_matrices(counts)
+  cm <- count_matrices(counts, size_model)
   Y <- cm$Y
   M <- cm$M
   classes <- cm$classes
   C <- length(classes)
-  pnames <- c(classes, "log_sigma")
+  pnames <- class_parameter_names(classes, cm$covariates)
+  P <- length(pnames)
   gh <- gauss_hermite(quadrature)
   lp <- function(theta) {
-    ls <- theta[[C + 1L]]
+    ls <- theta[[P]]
     if (!is.finite(ls) || ls > 5 || ls < -10) return(-Inf)
-    marginal_loglik(theta, Y, M, gh) +
-      sum(stats::dnorm(theta[seq_len(C)], 0, prior_sd, log = TRUE)) +
+    marginal_loglik(theta, cm, gh) +
+      sum(stats::dnorm(theta[-P], 0, prior_sd, log = TRUE)) +
       stats::dnorm(exp(ls), 0, prior_sigma, log = TRUE) + ls
   }
   pooled <- (colSums(Y) + 0.5) / (colSums(M) + 1)
-  start <- stats::setNames(c(stats::qlogis(pooled), 0), pnames)
+  start <- stats::setNames(c(stats::qlogis(pooled), rep(0, length(cm$covariates)), 0), pnames)
   opt <- stats::optim(start, function(t) -lp(t), method = "BFGS",
                       control = list(maxit = 1000L, reltol = 1e-12))
   mode <- opt$par
   H <- stats::optimHess(mode, function(t) -lp(t))
   info_pd <- tryCatch({ chol(H); TRUE }, error = function(e) FALSE)
-  V0 <- if (info_pd) solve(H) else diag(0.05, C + 1L)
+  V0 <- if (info_pd) solve(H) else diag(0.05, P)
   run <- function() {
     lapply(seq_len(n_chains), function(k) {
-      init <- mode + drop(crossprod(chol(V0), stats::rnorm(C + 1L)))
+      init <- mode + drop(crossprod(chol(V0), stats::rnorm(P)))
       metropolis_chain(init, V0, n_iter, n_warmup, lp)
     })
   }
   chains <- if (is.null(seed)) run() else withr::with_seed(seed, run())
-  arr <- array(NA_real_, c(n_iter, n_chains, C + 1L), dimnames = list(NULL, NULL, pnames))
+  arr <- array(NA_real_, c(n_iter, n_chains, P), dimnames = list(NULL, NULL, pnames))
   for (k in seq_len(n_chains)) arr[, k, ] <- chains[[k]]$draws
-  draws <- matrix(aperm(arr, c(1, 2, 3)), n_iter * n_chains, C + 1L,
+  draws <- matrix(aperm(arr, c(1, 2, 3)), n_iter * n_chains, P,
                   dimnames = list(NULL, pnames))
   rhat <- vapply(pnames, function(p) rhat_split(arr[, , p, drop = TRUE]), numeric(1))
   ess <- vapply(pnames, function(p) ess_bulk(arr[, , p, drop = TRUE]), numeric(1))
   theta <- colMeans(draws)
   alpha_d <- draws[, seq_len(C), drop = FALSE]
-  sigma_d <- exp(draws[, C + 1L])
+  sigma_d <- exp(draws[, P])
   pnew_d <- vapply(seq_len(C), function(c) p_new_system(alpha_d[, c], sigma_d), numeric(nrow(draws)))
   pnew_d <- matrix(pnew_d, nrow(draws), C)
   q <- apply(alpha_d, 2, stats::quantile, probs = c(0.025, 0.975), names = FALSE)
@@ -509,21 +786,25 @@ fit_calibration_bayes <- function(counts, prior_sd, prior_sigma, n_chains, n_ite
   )
   V <- stats::cov(draws)
   acceptance <- vapply(chains, function(ch) ch$acceptance, numeric(1))
-  list(coefficients = coefs, sigma = mean(sigma_d), theta = theta, vcov = V, draws = draws,
-       web_effect = web_effects(theta, Y, M),
+  list(coefficients = coefs, profile = profile_coefficient(theta, V, draws),
+       predation = covariate_coefficient(theta, V, draws, "predation"),
+       size = covariate_coefficient(theta, V, draws, "size_term"), size_centre = cm$size_centre,
+       sigma = mean(sigma_d), theta = theta, vcov = V, draws = draws,
+       web_effect = web_effects(theta, cm),
        converged = all(rhat < 1.01) && all(ess > 400), information_pd = info_pd,
        message = if (is.null(opt$message)) NA_character_ else opt$message,
        rhat = rhat, ess = ess, acceptance = acceptance)
 }
 
 fit_calibration_bayes_monotone <- function(counts, prior_sd, prior_sigma, n_chains, n_iter,
-                                           n_warmup, quadrature, seed, thin = 10L) {
-  cm <- count_matrices(counts)
+                                           n_warmup, quadrature, seed, thin = 10L,
+                                           size_model = NULL) {
+  cm <- count_matrices(counts, size_model)
   Y <- cm$Y
   M <- cm$M
   classes <- cm$classes
   C <- length(classes)
-  mm <- monotone_map(classes)
+  mm <- monotone_map(classes, cm$covariates)
   K <- length(mm$names)
   gh <- gauss_hermite(quadrature)
   lower <- rep(-30, K)
@@ -534,14 +815,15 @@ fit_calibration_bayes_monotone <- function(counts, prior_sd, prior_sigma, n_chai
     if (any(!is.finite(th)) || any(th < lower) || any(th > upper)) return(-Inf)
     ls <- th[[K]]
     z <- th[-K]
-    marginal_loglik(mm$alpha(th), Y, M, gh) - sum(z^2) / (2 * prior_sd^2) +
+    marginal_loglik(mm$alpha(th), cm, gh) - sum(z^2) / (2 * prior_sd^2) +
       stats::dnorm(exp(ls), 0, prior_sigma, log = TRUE) + ls
   }
   # start from the unconstrained maximum likelihood fit, made monotone
-  free_fit <- fit_calibration(counts, quadrature)
+  free_fit <- fit_calibration(counts, quadrature, size_model = size_model)
   w <- 1 / pmax(diag(free_fit$vcov)[seq_len(C)], 1e-4)
   w[!is.finite(w)] <- 1
-  th0 <- mm$start(free_fit$theta[seq_len(C)], w, free_fit$theta[["log_sigma"]])
+  th0 <- mm$start(free_fit$theta[seq_len(C)], w, free_fit$theta[["log_sigma"]],
+                  beta = free_fit$theta[cm$covariates])
   opt <- stats::optim(pmin(pmax(th0, lower), upper), function(t) -lp(t), method = "L-BFGS-B",
                       lower = lower, upper = upper,
                       control = list(maxit = 5000L, factr = 1e5, ndeps = rep(1e-4, K)))
@@ -564,17 +846,18 @@ fit_calibration_bayes_monotone <- function(counts, prior_sd, prior_sigma, n_chai
     })
   }
   chains <- if (is.null(seed)) run() else withr::with_seed(seed, run())
-  pnames <- c(classes, "log_sigma")
-  arr <- array(NA_real_, c(n_iter, n_chains, C + 1L), dimnames = list(NULL, NULL, pnames))
+  pnames <- class_parameter_names(classes, cm$covariates)
+  P <- length(pnames)
+  arr <- array(NA_real_, c(n_iter, n_chains, P), dimnames = list(NULL, NULL, pnames))
   for (k in seq_len(n_chains)) {
     arr[, k, ] <- chains[[k]]$draws %*% t(mm$J)
   }
-  draws <- matrix(arr, n_iter * n_chains, C + 1L, dimnames = list(NULL, pnames))
+  draws <- matrix(arr, n_iter * n_chains, P, dimnames = list(NULL, pnames))
   rhat <- vapply(pnames, function(p) rhat_split(arr[, , p, drop = TRUE]), numeric(1))
   ess <- vapply(pnames, function(p) ess_bulk(arr[, , p, drop = TRUE]), numeric(1))
   theta <- colMeans(draws)
   alpha_d <- draws[, seq_len(C), drop = FALSE]
-  sigma_d <- exp(draws[, C + 1L])
+  sigma_d <- exp(draws[, P])
   pnew_d <- matrix(vapply(seq_len(C), function(c) p_new_system(alpha_d[, c], sigma_d),
                           numeric(nrow(draws))), nrow(draws), C)
   q <- apply(alpha_d, 2, stats::quantile, probs = c(0.025, 0.975), names = FALSE)
@@ -588,8 +871,12 @@ fit_calibration_bayes_monotone <- function(counts, prior_sd, prior_sigma, n_chai
     stringsAsFactors = FALSE
   )
   acceptance <- vapply(chains, function(ch) ch$acceptance, numeric(1))
-  list(coefficients = coefs, sigma = mean(sigma_d), theta = theta, vcov = stats::cov(draws),
-       draws = draws, web_effect = web_effects(theta, Y, M),
+  V <- stats::cov(draws)
+  list(coefficients = coefs, profile = profile_coefficient(theta, V, draws),
+       predation = covariate_coefficient(theta, V, draws, "predation"),
+       size = covariate_coefficient(theta, V, draws, "size_term"), size_centre = cm$size_centre,
+       sigma = mean(sigma_d), theta = theta, vcov = V,
+       draws = draws, web_effect = web_effects(theta, cm),
        converged = all(rhat < 1.01, na.rm = TRUE) && all(ess > 400, na.rm = TRUE),
        information_pd = info_pd,
        message = if (is.null(opt$message)) NA_character_ else opt$message,
@@ -726,13 +1013,27 @@ p_new_system <- function(alpha, sigma, n = 30L) {
   }, numeric(1))
 }
 
+# Linear predictors of the cells of a web (see count_matrices()) at theta
+# (class coefficients, coefficients of the covariates, log_sigma).
+cell_eta <- function(theta, cm, w) {
+  a <- theta[w$ci]
+  nb <- length(cm$covariates)
+  if (!nb) return(a)
+  a + drop(w$X %*% theta[length(cm$classes) + seq_len(nb)])
+}
+
+# Standard deviation of the web effect from its log, kept between exp(-30)
+# and exp(10) so that an unconstrained fit that wanders far from the data
+# still gets finite likelihoods (the bounded fits stay between exp(-10) and
+# exp(5)).
+web_sigma <- function(log_sigma) exp(min(max(log_sigma, -30), 10))
+
 # Conditional modes of the web effects at theta.
-web_effects <- function(theta, Y, M) {
-  C <- ncol(Y)
-  alpha <- theta[seq_len(C)]
-  sigma <- exp(theta[[C + 1L]])
-  out <- vapply(seq_len(nrow(Y)), function(w) web_mode(alpha, sigma, Y[w, ], M[w, ])$u, numeric(1))
-  stats::setNames(out, rownames(Y))
+web_effects <- function(theta, cm) {
+  sigma <- web_sigma(theta[[length(theta)]])
+  out <- vapply(cm$cells, function(w) web_mode(cell_eta(theta, cm, w), sigma, w$y, w$m)$u,
+                numeric(1))
+  stats::setNames(out, cm$webs)
 }
 
 # Nodes and weights of Gauss-Hermite quadrature (weight exp(-x^2)), by the
@@ -764,6 +1065,7 @@ web_mode <- function(alpha, sigma, y, m) {
     g1 <- sum(y - m * p) - u / sigma^2
     g2 <- -sum(m * p * (1 - p)) - 1 / sigma^2
     step <- g1 / g2
+    if (!is.finite(step)) break
     step <- max(min(step, 5), -5)
     u <- u - step
     if (abs(step) < 1e-10) break
@@ -772,21 +1074,21 @@ web_mode <- function(alpha, sigma, y, m) {
   list(u = u, curvature = -sum(m * p * (1 - p)) - 1 / sigma^2)
 }
 
-# Marginal log likelihood (up to the binomial coefficients) with the web
-# effects integrated by adaptive Gauss-Hermite quadrature.
-marginal_loglik <- function(theta, Y, M, gh) {
-  C <- ncol(Y)
-  alpha <- theta[seq_len(C)]
-  sigma <- exp(theta[[C + 1L]])
+# Marginal log likelihood (up to the binomial coefficients) of the cells of
+# count_matrices() with the web effects integrated by adaptive Gauss-Hermite
+# quadrature.
+marginal_loglik <- function(theta, cm, gh) {
+  sigma <- web_sigma(theta[[length(theta)]])
   lw <- log(gh$w) + gh$x^2
   total <- 0
-  for (w in seq_len(nrow(Y))) {
-    y <- Y[w, ]
-    m <- M[w, ]
-    md <- web_mode(alpha, sigma, y, m)
+  for (w in cm$cells) {
+    a <- cell_eta(theta, cm, w)
+    y <- w$y
+    m <- w$m
+    md <- web_mode(a, sigma, y, m)
     s <- 1 / sqrt(-md$curvature)
     u <- md$u + sqrt(2) * s * gh$x
-    eta <- outer(alpha, u, "+")
+    eta <- outer(a, u, "+")
     g <- colSums(y * eta - m * softplus(eta)) - u^2 / (2 * sigma^2)
     a <- lw + g
     lse <- max(a) + log(sum(exp(a - max(a))))
@@ -845,6 +1147,50 @@ print.bwebs_calibration <- function(x, ...) {
       cat(sprintf("    size of the web, per unit of log(nodes / 50) (logit, added): %.2f\n",
                   ef$estimate[ef$side == "web"]))
     }
+  }
+  if (!is.null(x$profile)) {
+    pd <- if (is.null(d)) NULL else d$effects[d$effects$side == "profile", , drop = FALSE]
+    cat(sprintf(paste0("  diet profiles: coefficient of the frequency %.2f [%.2f, %.2f] ",
+                       "for the inferred links%s\n"),
+                x$profile$estimate, x$profile$lower, x$profile$upper,
+                if (is.null(pd) || !nrow(pd)) "" else
+                  sprintf(", %.2f [%.2f, %.2f] for the pairs of the decay", pd$estimate,
+                          pd$lower, pd$upper)))
+    cat("    (class and decay probabilities above: for a frequency of 1)\n")
+  }
+  if (!is.null(x$predation)) {
+    pr <- if (is.null(d)) NULL else d$effects[d$effects$side == "predation", , drop = FALSE]
+    cat(sprintf(paste0("  predation (an animal resource): %.2f [%.2f, %.2f] for the inferred ",
+                       "links%s\n"),
+                x$predation$estimate, x$predation$lower, x$predation$upper,
+                if (is.null(pr) || !nrow(pr)) "" else
+                  sprintf(", %.2f [%.2f, %.2f] for the pairs of the decay", pr$estimate,
+                          pr$lower, pr$upper)))
+    cat("    (probabilities above: for a resource that is not an animal)\n")
+  }
+  if (!is.null(x$size)) {
+    sd <- if (is.null(d)) NULL else d$effects[d$effects$side == "size", , drop = FALSE]
+    cat(sprintf(paste0("  size term: weight %.2f [%.2f, %.2f] for the inferred links%s\n"),
+                x$size$estimate, x$size$lower, x$size$upper,
+                if (is.null(sd) || !nrow(sd)) "" else
+                  sprintf(", %.2f [%.2f, %.2f] for the pairs of the decay", sd$estimate,
+                          sd$lower, sd$upper)))
+    cat("    (centred on the mean predation pair of the validation webs)\n")
+  }
+  se <- x$size_estimated
+  if (!is.null(se$size)) {
+    sd <- if (is.null(se$decay)) NULL else se$decay$effects[se$decay$effects$side == "size", ,
+                                                           drop = FALSE]
+    cat(paste0("  size term: the fixed weights of the size model, or with ",
+               "size_weights = \"estimated\"\n"))
+    cat(sprintf(paste0("    the weights estimated with the masses of the validation webs: ",
+                       "%.2f [%.2f, %.2f]\n"),
+                se$size$estimate, se$size$lower, se$size$upper))
+    cat(sprintf("    for the inferred links%s\n",
+                if (is.null(sd) || !nrow(sd)) "" else
+                  sprintf(" and %.2f [%.2f, %.2f] for the pairs of the decay", sd$estimate,
+                          sd$lower, sd$upper)))
+    cat("    (with the models fitted with them, in `size_estimated`)\n")
   }
   if (length(x$settings$groups)) {
     cat("  studies left out together: ",

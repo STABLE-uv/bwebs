@@ -14,6 +14,8 @@ score_rule(
   n_iter = 500L,
   n_warmup = 500L,
   quadrature = 20L,
+  size_model = NULL,
+  size_weights = NULL,
   seed = NULL,
   quiet = TRUE
 )
@@ -26,6 +28,14 @@ draws than \code{\link[=calibrate_links]{calibrate_links()}}, and the chains of 
 2 random-walk steps per draw instead of 20: the scores only need the
 posterior mean of the probabilities; those of the ordered classes,
 \code{monotone = TRUE}, make 10, as in \code{\link[=calibrate_links]{calibrate_links()}}).}
+
+\item{size_model}{With the masses of the validation webs, the size model
+of the size term: its curve and, with \code{size_weights = "fixed"}, its
+weights (see \code{\link[=calibrate_links]{calibrate_links()}}); \code{NULL} (default) uses \link{size_model}.}
+
+\item{size_weights}{With the masses of the validation webs, \code{"estimated"}
+or \code{"fixed"} weights of the size term (see \code{\link[=sample_metawebs]{sample_metawebs()}}); \code{NULL}
+(default), the estimated ones.}
 
 \item{seed}{\code{NULL} (default) to use the current random number stream, or a
 number. When given, the result is reproducible and the global random
@@ -45,7 +55,17 @@ links of a class without data in the other systems, given probability
 and \code{recall};
 \item \code{summary}: one row with the number of webs and the mean of each score
 over webs (\code{brier_se}: its standard error);
-\item \code{probabilities}: the probability of each class used for each web;
+\item \code{probabilities}: the probability of each class used for each web (in a
+new system; with the profiles in the probabilities, for a consumer whose
+diet profile records the type of the resource in every study);
+\item \code{profile} (with the profiles in the probabilities, otherwise \code{NULL}):
+the coefficient of the diet profile fitted for each web, for the
+inferred links (\code{links}) and, with \code{profile_prior = "all"}, for the pairs
+of the decay (\code{decay});
+\item \code{predation} (with \code{predation = TRUE} in the validation, otherwise
+\code{NULL}) and \code{size} (with the masses of the validation webs and
+\code{size_weights = "estimated"}): the effect of predation and the weights of
+the size term fitted for each web, as \code{profile};
 \item \code{settings}: the rule and the options used.
 }
 }
@@ -58,7 +78,17 @@ class in a new system under the calibration fitted to the other systems,
 the pairs without an inferred link take probability 0 or, with
 \code{decay = TRUE} in the rule, the probability of their evidence under the
 decay model fitted to the other systems, and the predictions are compared
-with the links recorded in the web.
+with the links recorded in the web. With the profiles in the
+probabilities (\code{profile_prior} of the rule), the probabilities include the
+term of the diet profile of each pair, with the coefficients fitted to the
+other systems and the profiles of the registry without the system left out
+(see \code{\link[=validate_rule]{validate_rule()}}). With the effect of predation (\code{predation = TRUE}
+in \code{\link[=validate_rule]{validate_rule()}}), it is fitted to the other systems too. With the
+masses of the validation webs, the probabilities of the predation pairs
+include the size term: with its weights fitted to the other systems with
+the models (\code{size_weights = "estimated"}, the default), or with the fixed
+weights of \code{size_model}, added to the models fitted without it
+(\code{"fixed"}).
 }
 \details{
 For web \eqn{w} with \eqn{N_w} pairs evaluated (see \code{\link[=validate_rule]{validate_rule()}}),

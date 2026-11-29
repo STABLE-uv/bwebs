@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use bwebs, please cite it as below."
 type: software
 title: "bwebs: Bayesian Food Webs from Compiled Trophic Interactions"
-version: 0.4.0
+version: 0.6.0
 license: MIT
 repository-code: "https://github.com/STABLE-uv/bwebs"
 authors:
@@ -18,13 +18,17 @@ abstract: >-
   Gray et al. 2015, Global Biotic Interactions and the freshwater food webs
   of GATEWAy), estimates with a Bayesian hierarchical model how often links
   inferred with each class of taxonomic evidence are observed in independent
-  food webs, gives the pairs without an inferred link a probability that
-  decays with the taxonomic distance of their closest records, lowers the
-  probability of predation between taxa of implausible body sizes, samples
+  food webs, with the diet profiles of the consumers by type of resource,
+  which also tell the predators and split their intake in the fluxes, gives
+  the pairs without an inferred link a probability that decays with the
+  taxonomic distance of their closest records, shifts the probability of
+  predation by the mass ratio of predator and prey, samples
   plausible food webs from those probabilities for every sample of an
   abundance or biomass table, summarises their topological indicators
   with credible intervals and computes the energy fluxes of every
-  realization from the biomasses and body masses of the same draw.
+  realization from the biomasses and body masses of the same draw, and from
+  them the fluxes of carbon, nitrogen and phosphorus and what each consumer
+  egests and mineralizes.
 keywords:
   - R
   - food webs
@@ -34,3 +38,4 @@ keywords:
   - Bayesian calibration
   - freshwater ecology
   - energy fluxes
+  - ecological stoichiometry

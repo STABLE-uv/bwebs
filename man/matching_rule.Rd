@@ -19,7 +19,11 @@ matching_rule(
   exceptions = default_exceptions(),
   manual_diet = character(0),
   max_iter = 5L,
-  decay = TRUE
+  decay = TRUE,
+  predator_from = "profile",
+  profile_kappa = 2,
+  manual_profiles = NULL,
+  profile_prior = "all"
 )
 }
 \arguments{
@@ -39,12 +43,13 @@ must link with at a level for the match to stop climbing (integer >= 1).
 Amador et al. (2024).}
 
 \item{climb_predators}{If \code{FALSE}, predators (nodes for which more than
-\code{predator_majority} of their prey are animals) do not climb as
-resources, so that top predators without recorded predators in their
-family do not inherit the predators of their whole order or class.}
+\code{predator_majority} of their diet profile is animals, or of their prey
+with \code{predator_from = "prey"}) do not climb as resources, so that top
+predators without recorded predators in their family do not inherit the
+predators of their whole order or class.}
 
-\item{predator_majority}{Proportion of animal prey above which a node is
-treated as a predator (in (0, 1)).}
+\item{predator_majority}{Proportion of animal prey (or of animals in the
+diet profile) above which a node is treated as a predator (in (0, 1)).}
 
 \item{primary_registry}{\code{NULL} (default: every registry is used at every
 level and for downward inheritance) or the name of the registry, in the
@@ -88,6 +93,36 @@ link. The decay is fitted by \code{\link[=calibrate_links]{calibrate_links()}} a
 \code{\link[=sample_metawebs]{sample_metawebs()}}, \code{\link[=score_rule]{score_rule()}} and \code{\link[=score_metaweb]{score_metaweb()}}; the
 deterministic metaweb of \code{\link[=build_metaweb]{build_metaweb()}} keeps only the inferred
 links. \code{FALSE} gives those pairs probability 0, as in WebBuilder.}
+
+\item{predator_from}{Where the predators of \code{climb_predators} come from:
+\code{"profile"} (default) takes the diet profile of its taxon
+(\code{\link[=diet_profiles]{diet_profiles()}}): a consumer whose share of animals in the profile is
+above \code{predator_majority} is a predator, and the prey are counted only
+for the consumers without a profile; \code{"prey"} (the default before 0.6.0)
+counts the animal nodes among the prey that each node gets in the food
+web, so that a consumer of algae and detritus that inherits the prey of
+the predatory genera of its family is taken for a predator. The profiles
+come from the registry given to \code{\link[=build_metaweb]{build_metaweb()}} or, in
+\code{\link[=validate_rule]{validate_rule()}}, from the registry without the left-out system.}
+
+\item{profile_kappa}{With \code{predator_from = "profile"} or the profiles in
+the probabilities (\code{profile_prior}), the strength of the shrinkage of the
+profiles (\code{kappa} of \code{\link[=diet_profiles]{diet_profiles()}}; default 2).}
+
+\item{manual_profiles}{With \code{predator_from = "profile"} or the profiles in
+the probabilities, \code{NULL} (default) or profiles of the user that replace
+those of the registry (\code{manual_profiles} of \code{\link[=diet_profiles]{diet_profiles()}}).}
+
+\item{profile_prior}{Whether the probability of a link also depends on how
+often the diet profile of the consumer (\code{\link[=diet_profiles]{diet_profiles()}}) records the
+type of its resource (animals, producers, macrophytes, microbes or
+detritus; see \code{\link[=classify_resources]{classify_resources()}}): \code{"all"} (default) adds the term
+of the profile to the links inferred by the rule and to the pairs of the
+decay; \code{"links"} only to the inferred links; \code{"none"} (the default before
+0.6.0) leaves the probabilities to the class of evidence and the decay.
+\code{\link[=calibrate_links]{calibrate_links()}} estimates its coefficients, and \code{\link[=sample_metawebs]{sample_metawebs()}},
+\code{\link[=link_probabilities]{link_probabilities()}}, \code{\link[=score_rule]{score_rule()}} and \code{\link[=score_metaweb]{score_metaweb()}} apply them
+(see Details).}
 }
 \value{
 An object of class \code{bwebs_rule}: a named list with the arguments
@@ -154,6 +189,26 @@ records; a record of a generic group that applies to the resource also
 counts. The probability of the pair decreases with both levels and is
 never 0 (see \code{\link[=calibrate_links]{calibrate_links()}}). Cannibalism, the pairs removed by
 manual links and the diets of basal and \code{manual_diet} nodes stay at 0.
+
+Diet profiles in the link probabilities (\code{profile_prior}). For an
+inferred link (and, with \code{"all"}, a pair of the decay) whose consumer has
+the type of resource of its resource recorded in a proportion \eqn{f} of
+the studies of its profile (the frequencies \code{f_animal} to \code{f_detritus} of
+\code{\link[=diet_profiles]{diet_profiles()}}), the logit of the probability gains \eqn{\beta (f -
+1)}{beta (f - 1)}: nothing for a type recorded in every study and
+\eqn{-\beta}{-beta} for a type never recorded, with one coefficient
+\eqn{\beta}{beta} for the inferred links and one for the pairs of the
+decay, estimated by \code{\link[=calibrate_links]{calibrate_links()}}. Consumers without a profile take
+the mixture of the profiles of the classes (\code{root} of \code{\link[=diet_profiles]{diet_profiles()}}).
+The profiles come from the registry given to \code{\link[=build_metaweb]{build_metaweb()}} or, in
+\code{\link[=validate_rule]{validate_rule()}}, from the registry without the left-out system, with
+\code{profile_kappa} and \code{manual_profiles}. In the cross-validation of the 12
+webs of Gray et al. (2015) left out by system and on Tuesday Lake, the
+term of the inferred links lowered the Brier score with the registry of
+Gray and with Gray + GATEWAy; that of the pairs of the decay lowered it
+further with Gray + GATEWAy and on Tuesday Lake, but raised it in the
+cross-validation with Gray alone. A term in the logarithm of the
+frequency, which trusts the frequencies close to 0 more, scored worse.
 }
 \examples{
 matching_rule()

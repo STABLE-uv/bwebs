@@ -49,9 +49,12 @@ tiny_taxa <- function() {
 # The rule of the reanalysis of Amador et al. (2024), the one the hand-derived
 # expectations of the tests were written for (independent of the defaults),
 # without the taxonomic decay unless asked (test-decay.R).
-tiny_rule <- function(..., decay = FALSE) {
+# With the settings of the diet profiles of the rules before 0.6.0 (predators
+# by their prey, no profiles in the probabilities) unless given: the tests of
+# the profiles set them.
+tiny_rule <- function(..., decay = FALSE, predator_from = "prey", profile_prior = "none") {
   matching_rule(mode = "climb", base_level = "family", climb_max = "class", min_partners = 1L,
-                decay = decay, ...)
+                decay = decay, predator_from = predator_from, profile_prior = profile_prior, ...)
 }
 
 edge_keys <- function(edges) {
@@ -128,4 +131,97 @@ decay_setup <- function() {
   cal <- fake_calibration(c(exact = 1, genus = 0.5, family = 0, order = -0.5, class = -1),
                           rule = tiny_rule(decay = TRUE), decay = fake_decay())
   list(nodes = nodes, mw = mw, cal = cal)
+}
+
+# Diet profiles ----------------------------------------------------------------
+
+# A registry whose profiles can be computed by hand (see the comments in the
+# tests): two families of one order and class.
+#   genus A1 (family FA): s1 eats algae and detritus; s2 eats algae (twice)
+#   genus A2 (FA): s3 eats an animal
+#   family FA only (no genus): s4 eats detritus
+#   genus B1 (family FB): s1 and s2 eat animals
+profile_registry <- function(extra = NULL) {
+  rec <- data.frame(
+    study_id = c("s1", "s1", "s2", "s2", "s3", "s4", "s1", "s2"),
+    resource = c("Navicula", "CPOM", "Navicula", "Cocconeis", "Baetis", "FPOM", "Baetis",
+                 "Baetis"),
+    consumer = c("A1 alpha", "A1 alpha", "A1 beta", "A1 beta", "A2", "FA", "B1", "B1"),
+    res_genus = c("Navicula", NA, "Navicula", "Cocconeis", "Baetis", NA, "Baetis", "Baetis"),
+    res_subfamily = NA_character_, res_family = NA_character_, res_order = NA_character_,
+    res_class = NA_character_,
+    con_genus = c("A1", "A1", "A1", "A1", "A2", NA, "B1", "B1"),
+    con_subfamily = NA_character_,
+    con_family = c("FA", "FA", "FA", "FA", "FA", "FA", "FB", "FB"),
+    con_order = "OA", con_class = "CA",
+    res_category = c("producer", "detritus", "producer", "producer", "invertebrate", NA,
+                     "invertebrate", "invertebrate"),
+    stringsAsFactors = FALSE
+  )
+  if (!is.null(extra)) rec <- rbind(rec, extra[names(rec)])
+  as_registry(rec, registry = "toy", taxonomy_fixes = character(0))
+}
+
+profile_taxa <- function() {
+  data.frame(
+    node_id = c("navi", "cpom", "a1", "a1_alpha", "a3", "fx", "b1", "zz", "fa_sur"),
+    taxon = c("Navicula", "CPOM", "A1", "A1 alpha", "A3", "FX", "B1", "Zz", "Fa sur"),
+    rank = c("genus", "non_taxonomic", "genus", "species", "genus", "family", "genus",
+             "genus", "genus"),
+    role = c("producer", "detritus", rep("consumer", 7)),
+    node_type = c("taxon", "non_taxonomic", rep("taxon", 7)),
+    genus = c("Navicula", NA, "A1", "A1", "A3", NA, "B1", "Zz", "Fasur"),
+    subfamily = NA_character_,
+    family = c(NA, NA, "FA", "FA", "FA", "FX", "FB", NA, NA),
+    order = c(NA, NA, "OA", "OA", "OA", "OA", "OA", NA, NA),
+    class = c(NA, NA, "CA", "CA", "CA", "CA", "CA", NA, NA),
+    consumer_surrogate = c(NA, NA, NA, NA, NA, NA, NA, NA, "B1"),
+    stringsAsFactors = FALSE
+  )
+}
+
+# Energy fluxes -----------------------------------------------------------------
+
+# A web whose fluxes can be computed by hand: an alga and detritus eaten by a
+# grazer (an insect), which is eaten by a fish.
+flux_web <- function() {
+  ids <- c("alga", "det", "graz", "fish")
+  nodes <- data.frame(node_id = ids, taxon = ids,
+                      role = c("producer", "detritus", "consumer", "consumer"),
+                      class = c("Bacillariophyceae", NA, "Insecta", "Actinopterygii"),
+                      phylum = c("Ochrophyta", NA, "Arthropoda", "Chordata"),
+                      stringsAsFactors = FALSE)
+  A <- matrix(0L, 4, 4, dimnames = list(ids, ids))
+  A["alga", "graz"] <- A["det", "graz"] <- A["graz", "fish"] <- 1L
+  structure(list(nodes = nodes, adjacency = A, settings = list()), class = "bwebs_metaweb")
+}
+
+flux_populations <- function() {
+  data.frame(sample_id = "s1", node_id = c("alga", "det", "graz", "fish"),
+             biomass = c(2, 6, 0.5, 1), mass = c(NA, NA, 1e-3, 1), stringsAsFactors = FALSE)
+}
+
+# Draws of the web of flux_web(): draw 1 with every link, draw 2 without the
+# link grazer -> fish.
+flux_draws <- function() {
+  mw <- flux_web()
+  links <- data.frame(resource = c("alga", "det", "graz"), consumer = c("graz", "graz", "fish"),
+                      stringsAsFactors = FALSE)
+  z <- cbind(c(TRUE, TRUE, TRUE), c(TRUE, TRUE, FALSE))
+  structure(list(links = links, z = z, background = NULL, nodes = mw$nodes,
+                 settings = list(n_draws = 2L, system = "random", parameter_uncertainty = TRUE)),
+            class = "bwebs_draws")
+}
+
+# Fluxes of flux_web() by hand, at temperature `t` (degrees C), with the
+# activation energy `e` (that of the default parameters).
+hand_fluxes <- function(t = 20, equal = FALSE, e = 0.63) {
+  kT <- 8.617333262e-5 * (t + 273.15)
+  l_graz <- exp(17.17 - 0.29 * log(1e-3) - e / kT) * 0.5
+  l_fish <- exp(18.47 - 0.29 * log(1) - e / kT) * 1
+  w_alga <- if (equal) 0.5 else 2 / 8
+  f_fish <- l_fish / 0.906
+  f_graz <- (l_graz + f_fish) / (w_alga * 0.77 + (1 - w_alga) * 0.158)
+  list(total = f_graz + f_fish, herbivory = w_alga * f_graz, detritivory = (1 - w_alga) * f_graz,
+       carnivory = f_fish, metabolism = l_graz + l_fish, l_graz = l_graz, f_graz = f_graz)
 }

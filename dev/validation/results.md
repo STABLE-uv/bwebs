@@ -891,6 +891,429 @@ Indicators among taxa of the webs sampled with the decay and the masses
 - Tuesday Lake was not used to choose the default (the tie in the folds and
   the requirement of the maintainer were); it is the final test.
 
+## Eighth phase: diet profiles (version 0.6.0; `dev/gateway/update_taxonomy.R`, `dev/validation/predators_profile.R`)
+
+Results obtained on 2026-11-27 with the development version 0.5.0.9000.
+
+### Homonyms of GATEWAy
+
+Three names of GATEWAy had taken, from the GloBI records, the
+classification of a homonym of another kingdom: "Oligochaeta" and its
+variants (the plant genus *Oligochaeta*, Asteraceae; 518 records as
+consumer and 63 as resource), "Eucentrum sp." (the orchid genus; the rotifer
+*Encentrum*, Dicranophoridae) and "Diceras sp." (a fossil bivalve; the
+chrysophyte *Diceras*, Stylococcaceae). They are classified by hand in the
+cache of `dev/gateway/process_gateway.R`, which now keeps a classification
+from the registries only if its class is of the kingdom expected from the
+metabolic type of GATEWAy; no other name of GATEWAy or of `gray2015` has a
+class of a kingdom other than that of its category.
+`dev/gateway/update_taxonomy.R` gives the bundled registry the taxonomy of
+the cache (the classification of 581 records changes, no other column).
+
+Cross-validation of the default rule (12 webs, decay, ordered classes,
+`score_rule(seed = 2026)`): Gray + GATEWAy 0.2086 before the correction,
+0.2061 after it. `gray2015_gateway_calibration` was fitted again (probability
+in a new system: exact 0.507, genus 0.503, subfamily 0.381, family 0.375,
+order 0.316, class 0.314, generic 0.536; σ of the webs 1.35; max R-hat
+1.005).
+
+### Predators from the diet profiles (`matching_rule(predator_from = "profile")`)
+
+As resources, predators do not climb above their starting level
+(`climb_predators = FALSE`). Counting the animals among the prey that a
+node gets in the web made predators of the consumers of algae and detritus
+that inherit the prey of the predatory genera of their family
+(chironomids other than Tanypodinae, nauplii, rotifers); the profiles take
+the share of animals of the diet of their taxon instead (above 1/2: the
+frequency of animals would also take omnivores such as *Gammarus*,
+Limnephilidae or Hydropsychidae, which record animals in most of their
+studies).
+
+Cross-validation (12 webs; profiles of each fold without the left-out
+system):
+
+| Registries | Predators by their prey | by their profile | difference (se) | webs better / worse |
+|---|---|---|---|---|
+| Gray | 0.2106 | 0.2089 | −0.0017 (0.0011) | 9 / 3 |
+| Gray + GATEWAy | 0.2061 | 0.2054 | −0.0007 (0.0027) | 6 / 6 |
+
+With Gray + GATEWAy one web improves much (47, −0.028) and four get
+somewhat worse (13, 46, 49: +0.006 to +0.008; 27: +0.003). The consumers
+that are no longer taken for predators inherit, as resources, the
+predators of their order or class: the links gained are of class order or
+class.
+
+## Ninth phase: diet profiles in the link probabilities (version 0.6.0; `dev/validation/profile_prior.R`, `dev/validation/profile_prior_tuesday.R`)
+
+Results obtained on 2026-11-27 with the development version 0.5.0.9000.
+
+With `matching_rule(profile_prior = "links")`, the logit of every link
+inferred by the rule gains β (f − 1), where f is the frequency with which
+the diet profile of the consumer (κ = 2) records the type of the resource;
+with `"all"`, the pairs of the decay gain their own β (f − 1). The profiles
+of each fold come from the registry without the left-out system, and the
+coefficients are fitted without it. The resource nodes of the validation
+webs take the type of their records (10 nodes of the 12 webs, animals
+without a rank up to class such as Nematoda, Annelida or Testacea, are
+basal nodes of the validation webs: as resources they count as animals).
+
+Cross-validation (12 webs; Bayesian refits with the settings of
+`score_rule()`; difference with the reference, the classes and the decay
+without the profiles, paired web by web; webs better / worse):
+
+| Registries | Reference | Links | Links and decay | Decay only |
+|---|---|---|---|---|
+| Gray | 0.2097 | 0.2082 (−0.0015, se 0.0009; 8 / 4) | 0.2132 (+0.0035, 0.0037; 6 / 6) | 0.2147 (+0.0050, 0.0032; 5 / 7) |
+| Gray + GATEWAy | 0.2070 | 0.1987 (−0.0082, 0.0024; 9 / 3) | 0.1968 (−0.0102, 0.0031; 10 / 2) | 0.2050 (−0.0020, 0.0018; 9 / 3) |
+
+Coefficients of the folds: links 0.33–0.81 with Gray and 0.72–1.42 with
+Gray + GATEWAy; decay about 1.0 with Gray (−1.3 without web 27, 2.4–2.6
+without webs 13 and 50) and 1.7–2.2 with Gray + GATEWAy (0.6 without web
+27). The profiles of Gray alone come mostly from the other validation webs;
+those of GATEWAy, from hundreds of other webs. In web 27 (Layer et al.
+2010, 20 streams) almost every consumer, predators and the pike included,
+eats the 143 diatoms of the web.
+
+Variants (maximum likelihood refits; links and decay with the profiles
+unless said otherwise; difference with the reference):
+
+| Variant | Gray | Gray + GATEWAy |
+|---|---|---|
+| Linear term (the package) | +0.0022 | −0.0083 |
+| Linear term, links only | −0.0022 | −0.0082 |
+| log((f + ε) / (1 + ε)), ε = 0.001 / 0.01 / 0.1 / 1 | +0.0011 / +0.0030 / +0.0033 / +0.0025 | −0.0028 / −0.0033 / −0.0051 / −0.0075 |
+| κ = 0 / 1 / 5 / 10 (κ = 2 in the first row) | +0.0010 / +0.0014 / +0.0061 / +0.0107 | −0.0068 / −0.0081 / −0.0080 / −0.0068 |
+| Decay off | +0.0149 | +0.0089 |
+| Decay off, links with the profile | +0.0127 | +0.0006 |
+| Pairs of the decay with f < 0.05 at 0 | +0.0048 | +0.0017 |
+| The same, links with the profile | +0.0026 | −0.0065 |
+| Predators by their profile (phase 1) | −0.0004 | −0.0004 |
+| Predators by their profile, links and decay with the profile | +0.0016 | −0.0084 |
+
+The larger the floor ε of the logarithm, the better the score: the
+logarithm trusts the frequencies close to 0, and the validation webs record
+links that the profiles of the other webs give frequencies of 0.02 or less:
+fish eating diatoms (*Phoxinus phoxinus* in web 23 and *Esox lucius* in web
+27, 125 to 128 links each), oligochaetes and leeches eating diatoms and
+detritus in webs 13 and 50 (without records of their own, their profile is
+that of the class Clitellata, dominated by leeches) and adults of *Rana
+muscosa* eating animals in web 11 (profiles of tadpoles). Setting the pairs
+of the decay with low frequencies to 0 is worse for the same reason.
+
+Final test on Tuesday Lake (calibrations with the 12 webs, Bayesian with
+the default settings, seed 2026; mean of TL84 and TL86):
+
+| Registries | Reference | Links | Links and decay | β links | β decay |
+|---|---|---|---|---|---|
+| Gray | 0.1472 (skill 0.134) | 0.1466 (0.137) | 0.1452 (0.146) | 0.46 | 0.98 |
+| Gray + GATEWAy | 0.1431 (0.158) | 0.1367 (0.196) | 0.1351 (0.205) | 1.09 | 1.66 |
+
+The TSS, precision and recall do not change: they are those of the
+deterministic metaweb. The calibration of Gray with the decay of the
+profiles reached a maximum R-hat of 1.011 (above the threshold of 1.01 of
+the package; minimum ESS 664).
+
+## Tenth phase: diet profiles in the fluxes (version 0.6.0; `dev/validation/profile_fluxes_tuesday.R`)
+
+Results obtained on 2026-11-27 with the development version 0.5.0.9000.
+
+With `calc_fluxes(preferences = "profile")`, every consumer splits its
+intake between the types of its resources in the web as the shares of its
+diet profile, renormalised over those types, and within a type by biomass;
+with `"biomass"` (the default, Gauzens et al. 2019), the share that a
+consumer takes from animals is the share of animals in the biomass of its
+resources. The test compares the fluxes of the webs inferred for the 82
+taxa of Tuesday Lake with those of its observed webs (TL84 and TL86), with
+the abundances and mean body masses of every year (biomass in g of wet mass
+per m³; 20 °C, which does not change the shares). Nothing of the inferred
+webs comes from Tuesday Lake but its taxa, masses and biomasses: 200 draws
+of its metaweb (unknown system, size term with its masses), the
+calibrations of the final test of the ninth phase (the 12 webs) and the
+profiles of the registry without study 12 (κ = 2). Reference: the observed
+web of each year with the biomass preferences.
+
+Share of animals in the intake of every consumer (mean over the draws in
+which it takes energy) against that of the observed web; mean absolute
+error over the 47 consumers × year of the observed webs (35 that take
+nothing or almost nothing from animals and 12 that take more than 2/3, all
+but one everything):
+
+| Registries | Profiles in the probabilities | Biomass: all (≈ 0 / > 2/3) | Profile: all (≈ 0 / > 2/3) |
+|---|---|---|---|
+| Gray | none | 0.223 (0.086 / 0.622) | 0.141 (0.113 / 0.222) |
+| Gray | links | 0.220 (0.087 / 0.609) | 0.138 (0.114 / 0.208) |
+| Gray | all | 0.196 (0.088 / 0.514) | 0.129 (0.110 / 0.185) |
+| Gray + GATEWAy | none | 0.221 (0.122 / 0.507) | 0.104 (0.019 / 0.352) |
+| Gray + GATEWAy | links | 0.183 (0.088 / 0.461) | 0.098 (0.014 / 0.343) |
+| Gray + GATEWAy | all | 0.155 (0.047 / 0.468) | 0.096 (0.011 / 0.345) |
+
+Carnivory in the total flux (median and 90% interval over the solved
+draws); observed 0.492 in TL84 and 0.390 in TL86:
+
+| Registries | Profiles in the probabilities | Biomass, TL84 | Biomass, TL86 | Profile, TL84 | Profile, TL86 |
+|---|---|---|---|---|---|
+| Gray | none | 0.174 (0.042–0.383) | 0.183 (0.014–0.448) | 0.363 (0.159–0.528) | 0.264 (0.065–0.474) |
+| Gray | links | 0.168 (0.047–0.381) | 0.176 (0.010–0.415) | 0.362 (0.155–0.543) | 0.268 (0.086–0.463) |
+| Gray | all | 0.218 (0.057–0.440) | 0.177 (0.014–0.422) | 0.354 (0.189–0.558) | 0.268 (0.077–0.442) |
+| Gray + GATEWAy | none | 0.275 (0.099–0.523) | 0.231 (0.052–0.365) | 0.315 (0.182–0.397) | 0.240 (0.080–0.357) |
+| Gray + GATEWAy | links | 0.298 (0.108–0.544) | 0.232 (0.063–0.382) | 0.327 (0.209–0.404) | 0.243 (0.103–0.361) |
+| Gray + GATEWAy | all | 0.241 (0.076–0.499) | 0.193 (0.053–0.336) | 0.322 (0.203–0.402) | 0.245 (0.182–0.344) |
+
+The median total flux of the inferred webs is 0.53–0.76 of the observed
+one with the biomass preferences and 0.69–0.78 with the profiles. With the
+biomass preferences the grazing zooplankton takes 5–21% of its energy from
+the animals that the inferred webs give it (Gray + GATEWAy, without the
+profiles in the probabilities), and the cyclopoid copepods, *Chaoborus* and
+the fish 34–61%; with the profiles, 0–4% (26% *Leptodiaptomus siciloides*,
+with the profile of its family) and 44–90%. The predators stay
+below the observed webs because their profiles record producers: the
+cyclopoid copepods (55–60% animals in their profiles), *Chaoborus* (42%)
+and *Phoxinus* (78%) eat algae in other webs and only animals in Tuesday
+Lake. With Gray alone, 22 of the 32 consumers (the rotifers and cladocerans)
+have no profile without study 12 and split their intake by biomass (13–14
+per web), and the calanoid copepods, which eat only algae in Tuesday Lake,
+have profiles with animals: the error of the grazers rises (0.086 to 0.113)
+while that of the predators falls (0.62 to 0.22). The share of the profile
+covered by the types of the resources of a web is 0.83–0.87 with Gray and
+0.93–0.98 with Gray + GATEWAy; with the profiles, 2.0–2.8% of the draws of
+Gray have no steady state (0–0.25% with the biomass preferences and with
+Gray + GATEWAy).
+
+## Eleventh phase: the size term estimated by the calibration (version 0.6.0; `dev/validation/size_calibration.R`)
+
+Results obtained on 2026-11-27 with the development version 0.5.0.9000.
+
+With the body masses of the taxa of the validation webs (by name, then
+genus, from GATEWAy, Brose et al. 2005 and *cheddar*, as in the sixth
+phase; 50–100% of the consumers of each web with a mass), the links and
+pairs are counted by the mass ratio of the predation pairs, and the
+calibration estimates the weight w of the size term w (g(x) − ḡ) for the
+links of the rule and for the pairs of the decay, g the curve of a size
+model and ḡ its mean over the predation pairs of the validation webs. The
+curve of each fold is that of the sixth phase fitted without the system
+left out. Cross-validation of the 12 webs (left out by system; maximum
+likelihood refits), difference of the Brier score with the same model
+without the size term (webs better / worse); `fixed` is the size term of
+the package until now and `size_weights = "fixed"` (weights 0.25 and 1, not
+centred, added to the probabilities fitted without it); both are kept,
+chosen with `size_weights`:
+
+| Registries | Profiles in the probabilities | Fixed | Estimated, aquatic curve | Lakes and streams | Aquatic, by kind | Lakes and streams, by kind | All the webs, by kind | Brose and *cheddar* |
+|---|---|---|---|---|---|---|---|---|
+| Gray | none | −0.0040 (9 / 3) | −0.0047 (9 / 3) | −0.0052 (9 / 3) | −0.0026 (8 / 4) | −0.0046 (9 / 3) | −0.0002 | +0.0003 |
+| Gray | all | −0.0061 (9 / 3) | −0.0031 (8 / 4) | −0.0032 (9 / 3) | −0.0017 (7 / 5) | −0.0021 (8 / 4) | −0.0001 | +0.0003 |
+| Gray + GATEWAy | none | −0.0035 (9 / 3) | −0.0053 (8 / 4) | −0.0058 (9 / 3) | −0.0028 (9 / 3) | −0.0050 (8 / 4) | −0.0004 | −0.0006 |
+| Gray + GATEWAy | all | −0.0037 (9 / 3) | −0.0024 (7 / 5) | −0.0024 (7 / 5) | −0.0011 (6 / 6) | −0.0013 (7 / 5) | −0.0003 | −0.0006 |
+
+The estimated and the fixed weights score the same: the paired difference
+(estimated minus fixed, aquatic curve) is −0.0006 (se 0.0060), +0.0030
+(0.0063), −0.0018 (0.0058) and +0.0013 (0.0051) in the four rows, with 4 or
+5 webs better. The curve of the lakes and streams of GATEWAy scores as the
+aquatic one (paired differences −0.0005 to 0.0000, se 0.0007–0.0009); the
+curves by kind of predator, of all the webs of GATEWAy and of the webs of
+Brose et al. (2005) and *cheddar* score worse than one aquatic curve.
+
+Final test on Tuesday Lake (calibrations with the 12 webs, maximum
+likelihood; masses of each year; mean of TL84 and TL86):
+
+| Registries | Profiles in the probabilities | Reference | Fixed | Estimated, aquatic | Lakes and streams | Aquatic, by kind | Lakes and streams, by kind |
+|---|---|---|---|---|---|---|---|
+| Gray | none | 0.1471 | 0.1464 | 0.1405 | 0.1415 | 0.1421 | 0.1425 |
+| Gray | all | 0.1455 | 0.1443 | 0.1397 | 0.1409 | 0.1409 | 0.1422 |
+| Gray + GATEWAy | none | 0.1422 | 0.1349 | 0.1348 | 0.1362 | 0.1363 | 0.1369 |
+| Gray + GATEWAy | all | 0.1335 | 0.1305 | 0.1284 | 0.1301 | 0.1292 | 0.1310 |
+
+Weights estimated with the 12 webs (aquatic curve): 1.12 (Gray), 1.27 (Gray
++ GATEWAy) for the links of the rule and 0.33 and 0.35 for the pairs of the
+decay; with the profiles in the probabilities, 1.09 and 1.13, and 0.29 and
+0.26. Centres ḡ: −0.89 for the links of the rule (the effect at a consumer
+2.3 times heavier than its resource) and, with Gray + GATEWAy, −1.25 for
+the pairs of the decay. With the weights of Gray + GATEWAy (profiles in the
+probabilities), an inferred predation link of probability 0.15 for the mean
+pair becomes 0.32 for a consumer 10,000 times heavier than its prey, 0.26
+for 100 times, 0.13 for one as heavy as its prey and 0.07 for a prey 10
+times heavier; a pair of the decay goes from 0.20 to 0.14 over the same
+ratios. With the fixed weights, a link of probability 0.15 at the optimum
+stays at 0.15 for 10,000 times and falls to 0.14 for 100 times, 0.12 for
+the same mass and 0.11 for a prey 10 times heavier (pairs of the decay:
+0.15, 0.12, 0.06 and 0.03).
+
+Structure of the webs inferred for Tuesday Lake
+(`dev/validation/size_structure_tuesday.R`; calibrations of the 12 webs
+with Gray + GATEWAy by maximum likelihood; 100 draws for an unknown system
+with the masses of each year; medians over the draws), 1984 / 1986. Between
+the taxa present, without cannibalism (links with their 90% interval over
+the draws; share and median log10 mass ratio of the predation links):
+
+| Profiles in the probabilities | Web | Links | Prey per consumer | Predation share | Mass ratio (log10) |
+|---|---|---|---|---|---|
+|  | Observed | 264 / 236 | 10.6 / 10.7 | 0.37 / 0.30 | 2.8 / 2.3 |
+| none | Without the size term | 295 (103–552) / 274 (102–471) | 11.8 / 12.5 | 0.44 / 0.39 | 0.5 / 0.3 |
+| none | Fixed weights | 250 (88–494) / 236 (87–435) | 10.0 / 10.7 | 0.35 / 0.31 | 1.2 / 1.0 |
+| none | Estimated weights | 292 (110–547) / 264 (103–457) | 11.7 / 12.0 | 0.45 / 0.39 | 1.2 / 1.1 |
+| all | Without the size term | 315 (125–566) / 298 (135–510) | 12.6 / 13.5 | 0.31 / 0.25 | 1.0 / 0.6 |
+| all | Fixed weights | 292 (114–518) / 286 (128–484) | 11.7 / 13.0 | 0.26 / 0.21 | 1.7 / 1.5 |
+| all | Estimated weights | 320 (124–569) / 298 (125–509) | 12.8 / 13.6 | 0.33 / 0.27 | 1.6 / 1.4 |
+
+Indicators of `calc_indicators()`, between trophic species: the observed
+webs aggregate into 22 and 21 trophic species (77 and 63 links), the
+inferred ones hardly at all (in a draw two taxa rarely share all their prey
+and predators), so these indicators compare the variants but not the
+inferred webs with the observed ones:
+
+| Profiles in the probabilities | Web | Trophic species | Connectance | Mean trophic level | Omnivores |
+|---|---|---|---|---|---|
+|  | Observed | 22 / 21 | 0.159 / 0.143 | 2.03 / 2.08 | 0.50 / 0.47 |
+| none | Without the size term | 56 / 56 | 0.094 / 0.086 | 1.81 / 1.66 | 1.00 / 0.95 |
+| none | Fixed weights | 56 / 56 | 0.081 / 0.075 | 1.67 / 1.57 | 0.88 / 0.86 |
+| none | Estimated weights | 56 / 56 | 0.096 / 0.083 | 1.78 / 1.63 | 0.96 / 0.95 |
+| all | Without the size term | 56 / 57 | 0.101 / 0.095 | 1.63 / 1.52 | 0.92 / 0.86 |
+| all | Fixed weights | 56 / 57 | 0.093 / 0.089 | 1.57 / 1.48 | 0.76 / 0.73 |
+| all | Estimated weights | 56 / 57 | 0.102 / 0.094 | 1.64 / 1.52 | 0.88 / 0.86 |
+
+The fixed term, not centred, lowers the probability of every predation pair
+(g ≤ 0, and the pairs of the decay have weight 1): fewer links, prey per
+consumer and omnivores and a smaller share of predation links. The
+estimated term, centred on the mean predation pair, keeps the links of the
+web without it and moves the predation links towards lighter prey. Between
+the taxa, the fixed weights give the links closest to the observed ones
+(without the profiles in the probabilities, 250 and 236 against 264 and
+236; with them, 11% and 21% more, against 21% and 26% with the estimated
+weights), but the interval of the links over the draws, set mostly by the
+effect of an unknown web, covers the observed webs with every variant and
+is eight or more times wider than the difference between the fixed and the
+estimated weights (12–42 links). With the profiles, the estimated weights
+give the share of predation links closest to the observed one (without
+them, the fixed weights), and they score as well without the profiles and
+better with them (Brier score above). The mass ratio of the predation links
+is below the observed one with every variant (0.3–1.7 against 2.3–2.8 on
+the log10 scale).
+
+The size term of the curve of the lakes and streams has a larger optimum
+than the aquatic one (5.6 against 4.2 on the log10 scale; for invertebrate
+predators the curve is almost monotone, optimum 9.9): in the lakes and
+streams of GATEWAy the predators eat mostly prey much lighter than
+themselves, and the fish of the same webs almost never.
+
+Effect of predation (`validate_rule(predation = TRUE)`). The links that the
+rule infers to animals are recorded much less often than the other links of
+the same class (Gray + GATEWAy with the profiles, the 12 webs together:
+family 16.5% against 57.7% for links to producers and detritus, order 3.5%
+against 80.6%, class 19.8% against 65.5%, genus 33.3% against 62.7%), and
+the effect improves the log likelihood of the class model on the 12 webs by
+2243 (−6610 → −4367; the size term alone by 143, both together −4259). But
+it does not transfer from one system to another: its coefficient, −3.9 to
+−4.1 for the links and −6.0 to −6.5 for the pairs of the decay, is driven
+by the webs where almost every inferred predation link is missing (web 27,
+whose consumers all eat its 143 diatoms; −2.6 without it, with Gray), and
+the webs where the predation links are recorded get much worse (23, 46, 59
+and 11 with Gray):
+
+| Registries | Profiles in the probabilities | Predation | Predation and size term (aquatic) | Tuesday Lake, predation |
+|---|---|---|---|---|
+| Gray | none | +0.0358 (5 / 7) | +0.0314 (5 / 7) | +0.100 |
+| Gray | all | +0.0303 (5 / 7) | +0.0260 (5 / 7) | +0.105 |
+| Gray + GATEWAy | none | +0.0400 (5 / 7) | +0.0340 (6 / 6) | +0.191 |
+| Gray + GATEWAy | all | +0.0465 (5 / 7) | +0.0421 (6 / 6) | +0.226 |
+
+## Twelfth phase: the defaults of 0.6.0 together (`dev/validation/defaults_validation.R`)
+
+The changes of 0.6.0 were validated one at a time. This phase scores them
+together, against the defaults of 0.5.0 (predators by their prey, no
+profiles in the probabilities, fixed weights of the size term) and each
+change alone, with the three registries: the predators of the matching by
+their diet profiles (`predator_from = "profile"`), the profiles in the
+probabilities of the inferred links and of the pairs of the decay
+(`profile_prior = "all"`) and the weights of the size term estimated by the
+calibration. Cross-validation of the 12 webs with masses (Tuesday Lake out
+of the registries, the webs of the same system left out together, maximum
+likelihood, the curves of the size term of each fold fitted without the
+system left out), mean Brier score and, in parentheses, its difference from
+the defaults of 0.5.0:
+
+| Registry | Rule | No size term | Fixed weights | Estimated weights |
+|---|---|---|---|---|
+| Gray | of 0.5.0 | 0.2114 (+0.0040) | 0.2073 | 0.2067 (−0.0006) |
+|  | predators by profile | 0.2110 (+0.0036) | 0.2069 (−0.0004) | 0.2065 (−0.0008) |
+|  | profiles in the probabilities | 0.2136 (+0.0063) | 0.2075 (+0.0002) | 0.2105 (+0.0032) |
+|  | both (0.6.0) | 0.2130 (+0.0057) | 0.2070 (−0.0004) | 0.2103 (+0.0030) |
+| Gray + GATEWAy | of 0.5.0 | 0.2050 (+0.0035) | 0.2014 | 0.1996 (−0.0018) |
+|  | predators by profile | 0.2046 (+0.0031) | 0.2009 (−0.0005) | 0.1996 (−0.0018) |
+|  | profiles in the probabilities | 0.1966 (−0.0048) | 0.1929 (−0.0085) | 0.1942 (−0.0073) |
+|  | both (0.6.0) | 0.1965 (−0.0049) | 0.1927 (−0.0087) | 0.1947 (−0.0068) |
+| Gray + GloBI | of 0.5.0 | 0.1979 (+0.0031) | 0.1948 | 0.1930 (−0.0018) |
+|  | predators by profile | 0.1977 (+0.0029) | 0.1945 (−0.0003) | 0.1923 (−0.0025) |
+|  | profiles in the probabilities | 0.1963 (+0.0015) | 0.1962 (+0.0014) | 0.1950 (+0.0002) |
+|  | both (0.6.0) | 0.1959 (+0.0011) | 0.1957 (+0.0009) | 0.1946 (−0.0002) |
+
+Against the defaults of 0.5.0, the defaults of 0.6.0 (both changes and the
+estimated weights) differ by +0.0030 with Gray (standard error 0.0077; 4
+webs better and 8 worse), −0.0068 with Gray + GATEWAy (0.0072; 8 and 4) and
+−0.0002 with Gray + GloBI (0.0084; 6 and 6); with the fixed weights, by
+−0.0004 (0.0021; 8 and 4), −0.0087 (0.0032; 9 and 3) and +0.0009 (0.0092; 5
+and 7). Tuesday Lake as the final test (calibrations of the 12 webs, masses
+of each year; mean of 1984 and 1986):
+
+| Registry | Rule | No size term | Fixed weights | Estimated weights |
+|---|---|---|---|---|
+| Gray | of 0.5.0 | 0.1471 (+0.0008) | 0.1464 | 0.1405 (−0.0058) |
+|  | predators by profile | 0.1459 (−0.0004) | 0.1452 (−0.0012) | 0.1392 (−0.0072) |
+|  | profiles in the probabilities | 0.1455 (−0.0008) | 0.1443 (−0.0021) | 0.1397 (−0.0067) |
+|  | both (0.6.0) | 0.1443 (−0.0021) | 0.1431 (−0.0032) | 0.1385 (−0.0079) |
+| Gray + GATEWAy | of 0.5.0 | 0.1422 (+0.0073) | 0.1349 | 0.1348 (−0.0002) |
+|  | predators by profile | 0.1428 (+0.0078) | 0.1355 (+0.0005) | 0.1352 (+0.0003) |
+|  | profiles in the probabilities | 0.1335 (−0.0015) | 0.1305 (−0.0044) | 0.1284 (−0.0065) |
+|  | both (0.6.0) | 0.1333 (−0.0016) | 0.1302 (−0.0047) | 0.1285 (−0.0064) |
+| Gray + GloBI | of 0.5.0 | 0.1368 (+0.0020) | 0.1348 | 0.1315 (−0.0033) |
+|  | predators by profile | 0.1376 (+0.0028) | 0.1355 (+0.0007) | 0.1316 (−0.0032) |
+|  | profiles in the probabilities | 0.1402 (+0.0054) | 0.1398 (+0.0050) | 0.1365 (+0.0017) |
+|  | both (0.6.0) | 0.1409 (+0.0061) | 0.1404 (+0.0056) | 0.1366 (+0.0018) |
+
+Coefficients of the calibrations of the 12 webs (maximum likelihood):
+
+| Registry | Rule | Profile, links | Profile, decay | Size weight, links | Size weight, decay | Web effect sd |
+|---|---|---|---|---|---|---|
+| Gray | of 0.5.0 | — | — | 1.12 | 0.33 | 1.44 |
+|  | predators by profile | — | — | 1.19 | 0.30 | 1.42 |
+|  | profiles in the probabilities | 0.47 | 0.99 | 1.09 | 0.29 | 1.41 |
+|  | both (0.6.0) | 0.51 | 0.94 | 1.16 | 0.25 | 1.39 |
+| Gray + GATEWAy | of 0.5.0 | — | — | 1.27 | 0.35 | 1.23 |
+|  | predators by profile | — | — | 1.32 | 0.31 | 1.22 |
+|  | profiles in the probabilities | 1.09 | 1.68 | 1.13 | 0.26 | 1.16 |
+|  | both (0.6.0) | 1.08 | 1.62 | 1.19 | 0.22 | 1.15 |
+| Gray + GloBI | of 0.5.0 | — | — | 0.83 | 0.26 | 1.09 |
+|  | predators by profile | — | — | 0.93 | 0.20 | 1.09 |
+|  | profiles in the probabilities | 2.83 | 1.86 | 0.47 | 0.24 | 1.23 |
+|  | both (0.6.0) | 2.81 | 1.97 | 0.53 | 0.17 | 1.23 |
+
+The predators by their profiles change little by themselves (−0.0003 to
+−0.0005 with the fixed weights in the cross-validation, −0.0012 to +0.0007
+on Tuesday Lake). The profiles in the probabilities lower the score of
+Gray + GATEWAy in both tests (−0.0085 and −0.0044 with the fixed weights),
+tie with Gray in the cross-validation and lower its score on Tuesday Lake,
+and raise slightly that of Gray + GloBI in both (+0.0014 and +0.0050), whose
+coefficient of the profile is much larger (2.8 for the inferred links,
+against 1.1 with Gray + GATEWAy). The estimated weights of the size term
+score as well as or better than the fixed ones on Tuesday Lake with every
+registry and rule (by up to 0.006), and better in the cross-validation
+without the profiles; with them, the fixed weights score better in the
+cross-validation with Gray and with Gray + GATEWAy (by 0.001 to 0.003) and
+worse with Gray + GloBI (by 0.001). The paired differences between the two
+weightings are within their standard errors (0.004 to 0.006), and in every
+case the estimated weights improve a few webs by much and worsen more webs
+by little (4 or 5 of 12 better).
+
+The defaults of 0.6.0 improve both tests with Gray + GATEWAy, the registry
+of the examples, tie in the cross-validation with Gray + GloBI and worsen
+its Tuesday Lake slightly, and with Gray alone worsen the cross-validation
+(within the error) and improve Tuesday Lake. They were adopted with the
+profiles because these also address the diets of the consumers of algae and
+detritus that the registries extended to animals (eighth to tenth phases);
+every former default stays an option (`predator_from = "prey"`,
+`profile_prior = "none"` or `"links"`, `size_weights = "fixed"`,
+`preferences = "biomass"`), as another combination may suit another
+community better.
+
 ## Sampling
 
 | Check | Result |
@@ -919,7 +1342,7 @@ project, which is not distributed.
 ## R packages cited
 
 Amador Crespo P, Rico A (2026). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.4.0.
+Trophic Interactions. R package version 0.6.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Bates D, Mächler M, Bolker B, Walker S (2015). Fitting linear mixed-effects

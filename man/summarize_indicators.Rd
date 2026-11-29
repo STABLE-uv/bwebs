@@ -55,7 +55,9 @@ The intervals describe the uncertainty of the links given the calibration
 (and, with \code{system = "random"} in \code{\link[=sample_metawebs]{sample_metawebs()}}, the variation
 between systems, and with \code{parameter_uncertainty = TRUE} the uncertainty
 of the calibration coefficients) and, for the fluxes of populations drawn
-with each realization, that of the biomasses (\code{"biomass"}). They do not
+with each realization, that of the biomasses (\code{"biomass"}), and for the
+fluxes of carbon, nitrogen and phosphorus with a composition drawn with
+each realization, that of the composition (\code{"composition"}). They do not
 include the sampling error of the community data.
 }
 \examples{

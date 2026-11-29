@@ -34,8 +34,14 @@ subfamily, family, order and class are those of the same names in
 name, then by genus or higher rank), or of the GBIF backbone for the rest
 (98.6\% of the consumers and 92\% of the resources resolved to a class; the
 rest are mostly detritus, groups such as "Phytoplankton" and the local
-names of the fish of Lake Malawi). Combine it with \link{gray2015} with
-\code{\link[=combine_registries]{combine_registries()}}, as \link{gray2015_gateway_calibration} does.
+names of the fish of Lake Malawi). A classification from the registries is
+kept only if its class is of the kingdom expected from the metabolic type
+of GATEWAy: three names that the GloBI records had classified as homonyms
+("Oligochaeta" as a plant genus, "Eucentrum sp." as an orchid, "Diceras
+sp." as a bivalve) are classified by hand as the class Clitellata, the
+rotifer \emph{Encentrum} and the chrysophyte \emph{Diceras} (version 0.6.0). Combine
+it with \link{gray2015} with \code{\link[=combine_registries]{combine_registries()}}, as
+\link{gray2015_gateway_calibration} does.
 }
 \details{
 Several webs of GATEWAy copy validation webs of \link{gray2015_sources}

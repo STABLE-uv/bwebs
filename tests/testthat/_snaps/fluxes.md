@@ -12,6 +12,7 @@
         ectotherm_vertebrate  c = 18.18, b = -0.29
         endotherm             c = 19.50, b = -0.29
         assimilation efficiencies: animal 0.906, producer 0.77, detritus 0.158
+        carbon, nitrogen and phosphorus: assimilated with the efficiencies of energy
 
 ---
 
@@ -23,5 +24,20 @@
         status: ok = 2
         total flux: median 0.00865 W (0.00522 to 0.0121) per unit of the sampling basis
         consumers left out without a path from a basal node: 0.5 per web on average
+        use summarize_indicators() for posterior summaries; values in $values
+
+---
+
+    Code
+      print(calc_fluxes(flux_draws(), flux_populations(), temperature = 20, engine = "internal",
+      composition = flux_composition()))
+    Output
+      <bwebs_fluxes> 1 sample(s) x 2 realization(s) of sampled metawebs
+        biomasses: the same in every realization; parameters: brown_2004; engine: internal
+        status: ok = 2
+        total flux: median 0.00865 W (0.00522 to 0.0121) per unit of the sampling basis
+        consumers left out without a path from a basal node: 0.5 per web on average
+        elements (mg/d per unit of the sampling basis): carbon, nitrogen, phosphorus
+        consumers with a deficit per web on average: carbon 0, nitrogen 0.5, phosphorus 0.5
         use summarize_indicators() for posterior summaries; values in $values
 

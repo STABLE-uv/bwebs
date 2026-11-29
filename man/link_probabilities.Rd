@@ -10,7 +10,8 @@ link_probabilities(
   system = "random",
   uncalibrated = NULL,
   masses = NULL,
-  size_model = NULL
+  size_model = NULL,
+  size_weights = NULL
 )
 }
 \arguments{
@@ -39,7 +40,18 @@ calibration (such as GloBI with \link{gray2015_calibration}): \code{NULL}
 nodes, a vector named by \code{node_id} (see \code{\link[=sample_metawebs]{sample_metawebs()}}).}
 
 \item{size_model}{The effect of the predator/prey mass ratio used with
-\code{masses}; \code{NULL} (default) uses \link{size_model}.}
+\code{masses} and the fixed weights; \code{NULL} (default) uses \link{size_model}. With
+\code{size_weights = "estimated"} the curve is that of the calibration (then
+\code{size_model} must not be given).}
+
+\item{size_weights}{With \code{masses}, the weights of the size term:
+\code{"estimated"}, those estimated by the calibration from the masses of its
+validation webs, with the models fitted with them (\code{size_estimated} of
+\code{\link[=calibrate_links]{calibrate_links()}}); \code{"fixed"}, those of \code{size_model}, added to the
+models of the calibration without the size term (the default before
+0.6.0). \code{NULL} (default): \code{"estimated"} when the calibration has them,
+as the bundled calibrations, and \code{size_model} is not given, otherwise
+\code{"fixed"}. Not used without \code{masses}.}
 }
 \value{
 A numeric matrix resource (rows) x consumer (columns) named by
@@ -64,9 +76,16 @@ probability of a class (or of an evidence profile of the decay) is
 \eqn{E[\mathrm{logit}^{-1}(\alpha + u)]}{E[plogis(alpha + u)]} over the
 posterior draws of the coefficients and \eqn{u \sim N(0, \sigma^2)}{u ~
 N(0, sigma^2)} (\code{p_new} of the calibration). The decay is evaluated for a
-web of as many nodes as the metaweb, as in \code{\link[=sample_metawebs]{sample_metawebs()}}. With
-\code{masses}, the size term of \code{\link[=sample_metawebs]{sample_metawebs()}} shifts the logit of these
-probabilities, as in \code{\link[=score_metaweb]{score_metaweb()}}.
+web of as many nodes as the metaweb, as in \code{\link[=sample_metawebs]{sample_metawebs()}}. With the
+profiles in the probabilities (\code{profile_prior} of \code{\link[=matching_rule]{matching_rule()}}), the
+term of the diet profile of every link (and, with \code{"all"}, of every pair
+of the decay) is added to its logit before averaging, over at most 1000
+posterior draws, evenly spaced. With \code{masses}, the size term of
+\code{\link[=sample_metawebs]{sample_metawebs()}} shifts the logit of these probabilities, as in
+\code{\link[=score_metaweb]{score_metaweb()}}; with \code{size_weights = "estimated"}, the probabilities
+are those of the models fitted with the size term, whose term is added to
+the logit of every predation pair before averaging, with the weights of
+each posterior draw.
 
 In the draws of \code{\link[=sample_metawebs]{sample_metawebs()}} the links of a draw share its
 parameters and system effect, so the number of links varies more among

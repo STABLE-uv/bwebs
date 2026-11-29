@@ -9,12 +9,19 @@
 #' those probabilities ([sample_metawebs()]), summarises their topological
 #' indicators for every sample of a community ([calc_indicators()],
 #' [summarize_indicators()]) and computes their energy fluxes with the
-#' approach of *fluxweb* (Gauzens et al. 2019; [calc_fluxes()]).
+#' approach of *fluxweb* (Gauzens et al. 2019; [calc_fluxes()]) and, with the
+#' composition of the nodes, their fluxes of carbon, nitrogen and phosphorus
+#' (Barnes et al. 2018; [node_composition()]).
 #'
 #' @references
 #' Amador Crespo P, Rico A (2026) *bwebs*: Bayesian Food Webs from Compiled
-#' Trophic Interactions. R package version 0.4.0.
+#' Trophic Interactions. R package version 0.6.0.
 #' <https://github.com/STABLE-uv/bwebs>
+#'
+#' Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
+#' de Ruiter P, Brose U (2018) Energy flux: the link between multitrophic
+#' biodiversity and ecosystem functioning. *Trends in Ecology & Evolution*
+#' 33: 186-197. \doi{10.1016/j.tree.2017.12.007}
 #'
 #' Gauzens B, Barnes A, Giling DP, Hines J, Jochum M, Lefcheck JS, Rosenbaum
 #' B, Wang S, Brose U (2019) *fluxweb*: an R package to easily estimate energy

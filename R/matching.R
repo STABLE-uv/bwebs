@@ -294,8 +294,11 @@ predator_nodes <- function(nodes, Cd, partner_mat, majority) {
 }
 
 # Full matching of all nodes. Returns the levels used and the node x record
-# matrices of direct (Rd, Cd) and downward (Rw, Cw) records.
-compute_matching <- function(nodes, rx, rule) {
+# matrices of direct (Rd, Cd) and downward (Rw, Cw) records. `predators`:
+# NULL (predators by their prey) or the predators by their diet profiles (a
+# logical vector, NA for the nodes without a profile, which are judged by
+# their prey).
+compute_matching <- function(nodes, rx, rule, predators = NULL) {
   n_nodes <- nrow(nodes)
   k_seq <- seq_len(n_nodes)
   # Node x record matrices are filled row by row (no list of rows kept), so
@@ -324,7 +327,8 @@ compute_matching <- function(nodes, rx, rule) {
     # (modes "climb" and "ladder"), so that top predators do not inherit the
     # predators of their whole order or class.
     no_climb <- if (rule$mode != "fixed" && !rule$climb_predators) {
-      predator_nodes(nodes, con$M, rel$consumer, rule$predator_majority)
+      by_prey <- predator_nodes(nodes, con$M, rel$consumer, rule$predator_majority)
+      if (is.null(predators)) by_prey else ifelse(is.na(predators), by_prey, predators)
     } else {
       rep(FALSE, n_nodes)
     }

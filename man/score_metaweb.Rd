@@ -11,7 +11,8 @@ score_metaweb(
   nodes = NULL,
   uncalibrated = "exclude",
   masses = NULL,
-  size_model = NULL
+  size_model = NULL,
+  size_weights = NULL
 )
 }
 \arguments{
@@ -34,7 +35,12 @@ metaweb), for example the taxa present in one sample.}
 nodes, a vector named by \code{node_id} (see \code{\link[=sample_metawebs]{sample_metawebs()}}).}
 
 \item{size_model}{The effect of the predator/prey mass ratio used with
-\code{masses}; \code{NULL} (default) uses \link{size_model}.}
+\code{masses} and the fixed weights; \code{NULL} (default) uses \link{size_model}. With
+\code{size_weights = "estimated"} the curve is that of the calibration.}
+
+\item{size_weights}{With \code{masses}, the weights of the size term:
+\code{"estimated"} by the calibration or \code{"fixed"}; \code{NULL} (default), the
+estimated ones when the calibration has them (see \code{\link[=sample_metawebs]{sample_metawebs()}}).}
 }
 \value{
 An object of class \code{bwebs_web_score}, a list with \code{summary} (one
@@ -61,10 +67,14 @@ new system (\code{p_new} of the calibration), manual links probability 1, and
 pairs without an inferred link probability 0 or, with \code{decay = TRUE} in
 the rule, the probability of their evidence for the taxonomic decay in a
 new system (\code{p_new} of the decay model of the calibration, for a web of
-as many nodes as are evaluated). With
+as many nodes as are evaluated). With the profiles in the probabilities
+(\code{profile_prior} of the rule), they include the term of the diet profile
+of each pair (see \code{\link[=link_probabilities]{link_probabilities()}}). With
 \code{masses}, the logit of those probabilities is shifted by the size term of
 each predation pair, with the weights of \code{size_model} (see
-\code{\link[=sample_metawebs]{sample_metawebs()}}). The scores are those of \code{\link[=score_rule]{score_rule()}}; the null
+\code{\link[=sample_metawebs]{sample_metawebs()}}) or, with \code{size_weights = "estimated"}, with the models
+fitted with the size term and the weights of each posterior draw, before
+averaging. The scores are those of \code{\link[=score_rule]{score_rule()}}; the null
 model gives every pair the mean connectance of the validation webs of the
 calibration.
 }

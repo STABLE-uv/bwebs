@@ -9,6 +9,9 @@ calibrate_links(
   sources,
   groups = NULL,
   rule = matching_rule(),
+  predation = FALSE,
+  masses = NULL,
+  size_model = NULL,
   method = "bayes",
   monotone = TRUE,
   prior_sd = 1.5,
@@ -24,11 +27,18 @@ calibrate_links(
 \arguments{
 \item{x}{A \code{\link[=validate_rule]{validate_rule()}} result, or a registry in the format of
 \code{\link[=as_registry]{as_registry()}}; with a registry, \code{\link[=validate_rule]{validate_rule()}} is run first with
-\code{sources}, \code{groups} and \code{rule}.}
+\code{sources}, \code{groups}, \code{rule} and \code{masses}.}
 
-\item{sources, groups, rule}{Passed to \code{\link[=validate_rule]{validate_rule()}} when \code{x} is a
-registry; with a validation they are taken from it and must not be given.
-The calibration only applies to metawebs built with the same rule.}
+\item{sources, groups, rule, predation, masses}{Passed to \code{\link[=validate_rule]{validate_rule()}}
+when \code{x} is a registry; with a validation they are taken from it and
+must not be given. The calibration only applies to metawebs built with
+the same rule.}
+
+\item{size_model}{With the masses of the validation webs, the curve of the
+size term (a size model such as \link{size_model}, whose curves by kind of
+predator are used when it has them) whose weights are estimated in
+\code{size_estimated}; \code{NULL} (default) uses \link{size_model}. Its own weights are
+not used.}
 
 \item{method}{\code{"bayes"} (default): posterior by MCMC with the priors below;
 \code{"ml"}: maximum marginal likelihood with a normal approximation.}
@@ -67,19 +77,34 @@ coefficient on the logit scale: posterior mean, standard deviation and
 95\% credible interval, or estimate, standard error and Wald interval with
 \code{method = "ml"}; \code{p_average}, the probability in a web with effect 0;
 \code{p_new}, the probability in a new system, averaged over web effects; and
-the number of \code{webs}, \code{predicted} and \code{observed} links);
+the number of \code{webs}, \code{predicted} and \code{observed} links; with the
+profiles in the probabilities, the probabilities are those of a consumer
+whose diet profile records the type of the resource in every study);
+\item \code{profile} (with the profiles in the probabilities, otherwise \code{NULL}):
+the coefficient of the diet profile for the inferred links (\code{estimate},
+\code{std_error}, \code{lower}, \code{upper}, as for the classes);
+\item \code{predation} (with \code{predation = TRUE} in the validation, otherwise
+\code{NULL}): the effect of an animal resource on the logit of the inferred
+links, as \code{profile};
+\item \code{size} (in \code{size_estimated}, otherwise \code{NULL}): the weight of the size
+term for the inferred links, as \code{profile};
 \item \code{sigma}: standard deviation of the web effect (posterior mean, or
 estimate);
-\item \code{theta} and \code{vcov}: class coefficients and \code{log_sigma} (posterior means,
-or estimates) and their covariance (posterior, or inverse observed
-information);
+\item \code{theta} and \code{vcov}: class coefficients, the coefficient of the diet
+profile (\code{profile}, with the profiles in the probabilities), the effect
+of predation (\code{predation}), the weight of the size term (\code{size_term}, in
+\code{size_estimated}) and \code{log_sigma} (posterior means, or estimates) and
+their covariance (posterior, or inverse observed information);
 \item \code{draws}: matrix of posterior draws of \code{theta} (\code{NULL} with
 \code{method = "ml"});
-\item \code{counts} and \code{webs}: from the validation, with the web effects
-(conditional modes at \code{theta});
+\item \code{counts} and \code{webs}: from the validation (with masses, the counts summed
+over the mass ratios, and in \code{size_estimated} the counts by mass ratio),
+with the web effects (conditional modes at \code{theta});
 \item \code{decay} (with \code{decay = TRUE} in the rule, otherwise \code{NULL}): the model
 of the pairs without an inferred link, a list with \code{effects} (one row
-per consumer level, resource level and for generic records, with the
+per consumer level, resource level and for generic records, and for the
+size of the web, the diet profile, predation and the weight of the size
+term when the model has them, with the
 effect on the logit scale as \code{estimate}, \code{std_error}, \code{lower} and
 \code{upper}, as for the classes), \code{probabilities} (every evidence profile,
 with \code{p_average}, \code{p_new} and the number of \code{webs}, \code{pairs} and
@@ -87,8 +112,16 @@ with \code{p_average}, \code{p_new} and the number of \code{webs}, \code{pairs} 
 4000 posterior draws, evenly spaced; \code{NULL} with \code{method = "ml"}),
 \code{counts} (from the validation), \code{webs} (pairs, recorded links and web
 effect of each validation web) and \code{diagnostics};
+\item \code{size_estimated} (with masses in the validation, otherwise \code{NULL}): the
+calibration fitted with the weights of the size term, an object of the
+same class whose \code{size}, \code{theta} (with \code{size_term}), effects of the decay
+(row \code{"size"}) and \code{settings} hold them; the other elements are those of
+the models without the size term;
 \item \code{settings} (rule, sources, groups, exclusions, registries, method,
-\code{monotone}, priors, chains)
+\code{monotone}, priors, chains and, in \code{size_estimated}, the \code{size_model}
+whose weights were estimated and the means of its effect over the
+predation pairs of the validation webs subtracted from it,
+\code{size_centre}, for the inferred links and the pairs of the decay)
 and \code{diagnostics} (convergence, positive-definite information at the
 mode, \code{rhat} and \code{ess} of every parameter, acceptance rate of each chain,
 classes without data).
@@ -108,7 +141,19 @@ counts, by default as a Bayesian model whose posterior is sampled by
 Markov chain Monte Carlo.
 With \code{decay = TRUE} in the rule (the default), a second model of the same
 form gives a probability to the pairs without an inferred link, from their
-evidence for the taxonomic distance decay (see \code{\link[=matching_rule]{matching_rule()}}).
+evidence for the taxonomic distance decay (see \code{\link[=matching_rule]{matching_rule()}}). With
+the profiles in the probabilities (\code{profile_prior} of the rule), the model
+of the classes (and, with \code{"all"}, the decay) has a coefficient for the
+frequency with which the diet profile of the consumer records the type of
+the resource. With the body masses of the taxa of the validation webs
+(\code{masses} of \code{\link[=validate_rule]{validate_rule()}}), both models are fitted twice: without the
+size term, as without masses, and with the weight of the size term of the
+predation pairs estimated (\code{size_estimated}). \code{\link[=sample_metawebs]{sample_metawebs()}},
+\code{\link[=link_probabilities]{link_probabilities()}}, \code{\link[=score_metaweb]{score_metaweb()}} and \code{\link[=score_rule]{score_rule()}} choose
+between them with \code{size_weights}: the models fitted with its weights
+(\code{"estimated"}, the default when the calibration has them), or the fixed
+weights of the size model added to the models without the size term
+(\code{"fixed"}).
 }
 \details{
 For the validation web \eqn{w}, with \eqn{y_{cw}} of the \eqn{m_{cw}}
@@ -179,6 +224,55 @@ prior_sigma^2)}. It is fitted with the same method, number
 of chains, draws and seed as the class model; its chains make 20
 random-walk steps per draw kept, with the proposals of the steps
 reflected at 0. Its web effect is independent of that of the classes.
+
+Diet profiles. With \code{profile_prior = "links"} in the rule, the counts of
+each class are split by the frequency \eqn{f} with which the diet profile
+of the consumer, from the registry without the system left out, records
+the type of the resource, and the linear predictor gains \eqn{\beta (f -
+1)}{beta (f - 1)}, with \eqn{\beta \sim N(0, s_\alpha^2)}{beta ~ N(0,
+prior_sd^2)} (\code{profile}); with \code{"all"}, so do the groups of the decay,
+with a coefficient of their own (the \code{"profile"} row of the effects of the
+decay). The class coefficients and the probabilities of the evidence
+profiles are then those of a consumer whose profile records the type of
+the resource in every study (\eqn{f = 1}).
+
+Predation. With \code{predation = TRUE} in the validation, the linear predictor
+of every inferred link whose resource is an animal gains \eqn{\delta \sim
+N(0, s_\alpha^2)}{delta ~ N(0, prior_sd^2)} (\code{predation}), and so do the
+pairs of the decay, with a coefficient of their own (the \code{"predation"} row
+of its effects); the class coefficients and the probabilities of the
+evidence profiles are then those of a resource that is not an animal. The
+links that the rule infers to animals (the prey of the relatives of a
+predator) are recorded much less often than those to producers and
+detritus of the same class, but how much less varies widely among webs:
+in the cross-validation of the 12 webs (left out by system), this effect
+made the Brier score worse by 0.03 to 0.05, and that of Tuesday Lake by
+0.10 to 0.23, so it is off by default and kept for analyses.
+
+Size term. With the masses of the validation webs, the models are fitted
+to the counts summed over the mass ratios (as without masses), to which the
+fixed weights of the size model are added in \code{\link[=sample_metawebs]{sample_metawebs()}}, and
+again for \code{size_estimated}: the linear predictor of every inferred link
+whose resource is an animal and whose two taxa have a mass gains
+\eqn{w\, (g(x) - \bar g)}{w (g(x) - g_mean)}, where \eqn{x =
+\log_{10}(M_{consumer} / M_{resource})}{x = log10(M_consumer /
+M_resource)} (rounded to one decimal in the validation), \eqn{g(x) = b (x
+- x^*)^2 \le 0}{g(x) = b (x - x_opt)^2 <= 0} is the curve of \code{size_model}
+(of the kind of predator of the consumer when it has curves by kind) and
+\eqn{\bar g}{g_mean} its mean over those links (weighted by their number),
+with \eqn{w \sim N(0, s_\alpha^2)}{w ~ N(0, prior_sd^2)} (\code{size}); the
+pairs of the decay gain a weight of their own (the \code{"size"} row of the
+effects of the decay), centred on the mean of their own predation pairs.
+Centred, the term moves probability among the predation pairs by their
+mass ratio, and a predation pair without masses takes the probability of
+the mean pair. \code{\link[=sample_metawebs]{sample_metawebs()}}, \code{\link[=link_probabilities]{link_probabilities()}} and
+\code{\link[=score_metaweb]{score_metaweb()}} use these weights, the curve and the centres when given
+masses and \code{size_weights = "estimated"}. In the cross-validation of the 12
+webs, with the curve of \link{size_model}, the estimated weights (about 1.1 to
+1.3 for the inferred links and 0.3 for the pairs of the decay) scored as
+the fixed weights of \link{size_model} (0.25 and 1), and as well or better on
+Tuesday Lake; the fixed weights, not centred, lower the probability of
+every predation pair and give sparser webs.
 
 Interpretation. The probability is that of observing a link in a
 comparable, well-studied community; because the validation webs miss rare

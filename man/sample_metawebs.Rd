@@ -13,6 +13,7 @@ sample_metawebs(
   uncalibrated = NULL,
   masses = NULL,
   size_model = NULL,
+  size_weights = NULL,
   seed = NULL
 )
 }
@@ -56,7 +57,18 @@ of the draws of a biomass model, so that each draw uses its own masses.
 Nodes without a mass (absent or \code{NA}) get no size term.}
 
 \item{size_model}{The effect of the predator/prey mass ratio used with
-\code{masses}; \code{NULL} (default) uses \link{size_model}.}
+\code{masses} and the fixed weights; \code{NULL} (default) uses \link{size_model}. With
+\code{size_weights = "estimated"} the curve is that of the calibration (then
+\code{size_model} must not be given).}
+
+\item{size_weights}{With \code{masses}, the weights of the size term:
+\code{"estimated"}, those estimated by the calibration from the masses of its
+validation webs, with the models fitted with them (\code{size_estimated} of
+\code{\link[=calibrate_links]{calibrate_links()}}); \code{"fixed"}, those of \code{size_model}, added to the
+models of the calibration without the size term (the default before
+0.6.0). \code{NULL} (default): \code{"estimated"} when the calibration has them,
+as the bundled calibrations, and \code{size_model} is not given, otherwise
+\code{"fixed"}. Not used without \code{masses}.}
 
 \item{seed}{\code{NULL} (default) to use the current random number stream, or a
 number. When given, the result is reproducible and the global random
@@ -73,25 +85,33 @@ for manual links), \code{status} (\code{"calibrated"}, \code{"manual"},
 probability over draws) and \code{inclusion} (proportion of draws in which
 the link is present);
 \item \code{z}: logical matrix links x draws, \code{TRUE} when the link is present;
-\item \code{p}: matrix classes x draws of the probabilities used;
+\item \code{p}: matrix classes x draws of the probabilities used (with the
+profiles in the probabilities, \code{profile_prior} of the rule, those of a
+consumer whose diet profile records the type of the resource in every
+study);
 \item \code{system_effect}: the effect of the system in each draw;
 \item \code{background} (with \code{decay = TRUE} in the rule, otherwise \code{NULL}): the
 pairs without a link drawn from the taxonomic decay, a list with \code{pairs}
 (the \code{decay} table of the metaweb with \code{p_mean} and \code{inclusion}),
 \code{present} (one integer vector per draw with the rows of \code{pairs} present
-in it), \code{p} (probability of each evidence profile in each draw) and
-\code{system_effect} (of the decay model);
+in it), \code{p} (probability of each evidence profile in each draw; with
+\code{profile_prior = "all"}, for a consumer whose profile records the type of
+the resource in every study) and \code{system_effect} (of the decay model);
 \item \code{masses} (with \code{masses}, otherwise \code{NULL}): the body masses used, a
 matrix nodes x draws (\code{NA} for nodes without a mass), so that draw
 \eqn{d} holds the links of a web (column \eqn{d} of \code{z} and element
 \eqn{d} of \code{background$present}) and the masses of its nodes (column
 \eqn{d} of \code{masses});
+\item \code{profiles}: the diet profiles of the metaweb (\code{NULL} when its rule does
+not use them), used by \code{\link[=calc_fluxes]{calc_fluxes()}} for its preferences;
 \item \code{nodes}: the nodes of the metaweb (identity, role and classification);
-\item \code{settings}: the options used (with \code{masses}, the size model).
+\item \code{settings}: the options used (with \code{masses}, the size model and its
+weights, fixed or estimated by the calibration).
 }
 
 With \code{masses}, \code{p_mean} of the links and of the pairs of the decay
-includes the size term; \code{p} does not.
+includes the size term; \code{p} does not. With the profiles in the
+probabilities, \code{p_mean} includes their term.
 }
 \description{
 \code{sample_metawebs()} turns a deterministic metaweb into a set of plausible
@@ -121,16 +141,42 @@ beta log(n / 50) + v)}
 (see \code{\link[=calibrate_links]{calibrate_links()}}), where \eqn{n} is the number of nodes of the
 metaweb, with its own system effect \eqn{v^{(d)}}.
 
+Diet profiles. With \code{profile_prior = "links"} in the rule, the logit of
+every inferred link gains \eqn{\beta^{(d)} (f - 1)}{beta (f - 1)}, where
+\eqn{f} is the frequency with which the diet profile of the consumer
+records the type of the resource (the \code{profile_frequency} of the edges of
+the metaweb) and \eqn{\beta^{(d)}}{beta} the coefficient of the
+calibration; with \code{"all"}, so does every pair of the decay, with the
+coefficient of the decay model (see \code{\link[=matching_rule]{matching_rule()}}).
+
+Predation. With a calibration that estimated the effect of predation
+(\code{predation = TRUE} in \code{\link[=validate_rule]{validate_rule()}}), the logit of every inferred link
+whose resource is an animal (role \code{"consumer"}) gains its coefficient
+\eqn{\delta^{(d)}}{delta}, and every such pair of the decay that of the
+decay model, with or without masses.
+
 Body masses. With \code{masses}, the logit of every predation pair (an animal
 resource, role \code{"consumer"}) whose two nodes have a mass in draw \eqn{d}
 is shifted by \eqn{w\, b\,(x - x^*)^2 \le 0}{w b (x - x*)^2 <= 0}, where
 \eqn{x = \log_{10}(M_{consumer} / M_{resource})}{x = log10(M_consumer /
 M_resource)} with the masses of that draw, \eqn{x^*} is the optimum ratio
-and \eqn{b < 0} the effect of \link{size_model}, and \eqn{w} is the weight of
-the links inferred by the rule or of the pairs of the decay. Links and
-pairs of other kinds, manual links and nodes without a mass are not
-affected. The same random numbers are used with and without \code{masses}, so
-that a draw changes only where the size term changes a probability.
+and \eqn{b < 0} the effect of \link{size_model} (of the kind of predator of the
+consumer when it has curves by kind), and \eqn{w} is the weight of
+the links inferred by the rule or of the pairs of the decay: with
+\code{size_weights = "fixed"}, that of \link{size_model} (0.25 and 1), added to the
+models of the calibration without the size term. With \code{size_weights = "estimated"} (a calibration fitted with the masses of its validation webs,
+see \code{\link[=calibrate_links]{calibrate_links()}}), the models are those fitted with the size term,
+\eqn{w^{(d)}}{w} are the weights of each draw, the curve is that of the
+calibration and the shift is \eqn{w^{(d)} (b (x - x^*)^2 - \bar
+g)}{w (b (x - x*)^2 - g_mean)}, \eqn{\bar g}{g_mean} the mean effect of
+the predation pairs of the validation webs, so that a predation pair
+without masses takes the probability of the mean pair. Centred, the
+estimated term moves probability among the predation pairs by their mass
+ratio; the fixed term lowers the probability of every predation pair away
+from the optimum and gives sparser webs.
+Links and pairs of other kinds, manual links and nodes without a mass are
+not affected. The same random numbers are used with and without \code{masses},
+so that a draw changes only where the size term changes a probability.
 }
 \section{Reproducibility}{
 

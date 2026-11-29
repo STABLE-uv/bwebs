@@ -44,7 +44,17 @@
 #'   of the draws of a biomass model, so that each draw uses its own masses.
 #'   Nodes without a mass (absent or `NA`) get no size term.
 #' @param size_model The effect of the predator/prey mass ratio used with
-#'   `masses`; `NULL` (default) uses [size_model].
+#'   `masses` and the fixed weights; `NULL` (default) uses [size_model]. With
+#'   `size_weights = "estimated"` the curve is that of the calibration (then
+#'   `size_model` must not be given).
+#' @param size_weights With `masses`, the weights of the size term:
+#'   `"estimated"`, those estimated by the calibration from the masses of its
+#'   validation webs, with the models fitted with them (`size_estimated` of
+#'   [calibrate_links()]); `"fixed"`, those of `size_model`, added to the
+#'   models of the calibration without the size term (the default before
+#'   0.6.0). `NULL` (default): `"estimated"` when the calibration has them,
+#'   as the bundled calibrations, and `size_model` is not given, otherwise
+#'   `"fixed"`. Not used without `masses`.
 #' @param seed `NULL` (default) to use the current random number stream, or a
 #'   number. When given, the result is reproducible and the global random
 #'   number stream is restored afterwards.
@@ -58,24 +68,32 @@
 #'   probability over draws) and `inclusion` (proportion of draws in which
 #'   the link is present);
 #' * `z`: logical matrix links x draws, `TRUE` when the link is present;
-#' * `p`: matrix classes x draws of the probabilities used;
+#' * `p`: matrix classes x draws of the probabilities used (with the
+#'   profiles in the probabilities, `profile_prior` of the rule, those of a
+#'   consumer whose diet profile records the type of the resource in every
+#'   study);
 #' * `system_effect`: the effect of the system in each draw;
 #' * `background` (with `decay = TRUE` in the rule, otherwise `NULL`): the
 #'   pairs without a link drawn from the taxonomic decay, a list with `pairs`
 #'   (the `decay` table of the metaweb with `p_mean` and `inclusion`),
 #'   `present` (one integer vector per draw with the rows of `pairs` present
-#'   in it), `p` (probability of each evidence profile in each draw) and
-#'   `system_effect` (of the decay model);
+#'   in it), `p` (probability of each evidence profile in each draw; with
+#'   `profile_prior = "all"`, for a consumer whose profile records the type of
+#'   the resource in every study) and `system_effect` (of the decay model);
 #' * `masses` (with `masses`, otherwise `NULL`): the body masses used, a
 #'   matrix nodes x draws (`NA` for nodes without a mass), so that draw
 #'   \eqn{d} holds the links of a web (column \eqn{d} of `z` and element
 #'   \eqn{d} of `background$present`) and the masses of its nodes (column
 #'   \eqn{d} of `masses`);
+#' * `profiles`: the diet profiles of the metaweb (`NULL` when its rule does
+#'   not use them), used by [calc_fluxes()] for its preferences;
 #' * `nodes`: the nodes of the metaweb (identity, role and classification);
-#' * `settings`: the options used (with `masses`, the size model).
+#' * `settings`: the options used (with `masses`, the size model and its
+#'   weights, fixed or estimated by the calibration).
 #'
 #' With `masses`, `p_mean` of the links and of the pairs of the decay
-#' includes the size term; `p` does not.
+#' includes the size term; `p` does not. With the profiles in the
+#' probabilities, `p_mean` includes their term.
 #'
 #' @details
 #' In draw \eqn{d}, with class coefficients \eqn{\alpha_c^{(d)}} and system
@@ -94,16 +112,43 @@
 #' (see [calibrate_links()]), where \eqn{n} is the number of nodes of the
 #' metaweb, with its own system effect \eqn{v^{(d)}}.
 #'
+#' Diet profiles. With `profile_prior = "links"` in the rule, the logit of
+#' every inferred link gains \eqn{\beta^{(d)} (f - 1)}{beta (f - 1)}, where
+#' \eqn{f} is the frequency with which the diet profile of the consumer
+#' records the type of the resource (the `profile_frequency` of the edges of
+#' the metaweb) and \eqn{\beta^{(d)}}{beta} the coefficient of the
+#' calibration; with `"all"`, so does every pair of the decay, with the
+#' coefficient of the decay model (see [matching_rule()]).
+#'
+#' Predation. With a calibration that estimated the effect of predation
+#' (`predation = TRUE` in [validate_rule()]), the logit of every inferred link
+#' whose resource is an animal (role `"consumer"`) gains its coefficient
+#' \eqn{\delta^{(d)}}{delta}, and every such pair of the decay that of the
+#' decay model, with or without masses.
+#'
 #' Body masses. With `masses`, the logit of every predation pair (an animal
 #' resource, role `"consumer"`) whose two nodes have a mass in draw \eqn{d}
 #' is shifted by \eqn{w\, b\,(x - x^*)^2 \le 0}{w b (x - x*)^2 <= 0}, where
 #' \eqn{x = \log_{10}(M_{consumer} / M_{resource})}{x = log10(M_consumer /
 #' M_resource)} with the masses of that draw, \eqn{x^*} is the optimum ratio
-#' and \eqn{b < 0} the effect of [size_model], and \eqn{w} is the weight of
-#' the links inferred by the rule or of the pairs of the decay. Links and
-#' pairs of other kinds, manual links and nodes without a mass are not
-#' affected. The same random numbers are used with and without `masses`, so
-#' that a draw changes only where the size term changes a probability.
+#' and \eqn{b < 0} the effect of [size_model] (of the kind of predator of the
+#' consumer when it has curves by kind), and \eqn{w} is the weight of
+#' the links inferred by the rule or of the pairs of the decay: with
+#' `size_weights = "fixed"`, that of [size_model] (0.25 and 1), added to the
+#' models of the calibration without the size term. With `size_weights =
+#' "estimated"` (a calibration fitted with the masses of its validation webs,
+#' see [calibrate_links()]), the models are those fitted with the size term,
+#' \eqn{w^{(d)}}{w} are the weights of each draw, the curve is that of the
+#' calibration and the shift is \eqn{w^{(d)} (b (x - x^*)^2 - \bar
+#' g)}{w (b (x - x*)^2 - g_mean)}, \eqn{\bar g}{g_mean} the mean effect of
+#' the predation pairs of the validation webs, so that a predation pair
+#' without masses takes the probability of the mean pair. Centred, the
+#' estimated term moves probability among the predation pairs by their mass
+#' ratio; the fixed term lowers the probability of every predation pair away
+#' from the optimum and gives sparser webs.
+#' Links and pairs of other kinds, manual links and nodes without a mass are
+#' not affected. The same random numbers are used with and without `masses`,
+#' so that a draw changes only where the size term changes a probability.
 #'
 #' @section Reproducibility:
 #' The same seed can give different draws in other versions of R or with
@@ -121,7 +166,7 @@
 #' sample_metawebs(mw, gray2015_gateway_calibration, n_draws = 20, masses = masses, seed = 1)
 sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
                             parameter_uncertainty = TRUE, uncalibrated = NULL, masses = NULL,
-                            size_model = NULL, seed = NULL) {
+                            size_model = NULL, size_weights = NULL, seed = NULL) {
   if (!inherits(metaweb, "bwebs_metaweb")) {
     abort_input("`metaweb` must be created with build_metaweb().")
   }
@@ -137,7 +182,11 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
   }
   check_flag(parameter_uncertainty)
   if (!is.null(uncalibrated)) check_choice(uncalibrated, c("exclude", "keep"))
+  if (!is.null(size_weights)) check_choice(size_weights, c("fixed", "estimated"))
   check_number(seed, allow_null = TRUE)
+  if (!is.null(masses)) {
+    calibration <- calibration_for_weights(calibration, size_weights, size_model)
+  }
   if (!rules_compatible(metaweb$settings$rule, calibration$settings$rule)) {
     abort_input(paste(
       "The calibration was fitted with a different matching rule from the one",
@@ -171,11 +220,13 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
     ))
   }
   n_draws <- as.integer(n_draws)
+  animal <- metaweb$nodes$node_id[metaweb$nodes$role == "consumer"]
   use_size <- !is.null(masses)
   if (use_size) {
-    size_model <- check_size_model(size_model)
+    size_model <- calibration_size_model(calibration, size_model)
     log_masses <- check_masses(masses, metaweb$nodes$node_id, n_draws)
-    animal <- metaweb$nodes$node_id[metaweb$nodes$role == "consumer"]
+    kind <- if (!is.null(size_model$kinds)) predator_kind(metaweb$nodes)
+    centre <- size_centres(calibration)
   }
   e <- metaweb$edges[!metaweb$edges$cannibal, , drop = FALSE]
   classes <- calibration$coefficients$evidence_class
@@ -184,18 +235,24 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
   status <- st$status
   theta_hat <- calibration$theta
   C <- length(classes)
+  n_par <- length(theta_hat)
+  x_link <- profile_covariate(e, theta_hat)
+  x_pair <- if (use_decay) profile_covariate(metaweb$decay, calibration$decay$theta)
+  # predation (an animal resource), for a calibration with its effect
+  a_link <- if ("predation" %in% names(theta_hat)) as.numeric(e$resource %in% animal)
   draw <- function() {
     theta <- if (parameter_uncertainty && !is.null(calibration$draws)) {
       idx <- sample.int(nrow(calibration$draws), n_draws, replace = TRUE)
       t(calibration$draws[idx, , drop = FALSE])
     } else if (parameter_uncertainty) {
       R <- chol(calibration$vcov)
-      z <- matrix(stats::rnorm(length(theta_hat) * n_draws), length(theta_hat), n_draws)
+      z <- matrix(stats::rnorm(n_par * n_draws), n_par, n_draws)
       theta_hat + t(R) %*% z
     } else {
-      matrix(theta_hat, length(theta_hat), n_draws)
+      matrix(theta_hat, n_par, n_draws)
     }
-    sigma <- exp(theta[C + 1L, ])
+    rownames(theta) <- names(theta_hat)
+    sigma <- exp(theta[n_par, ])
     u <- if (identical(system, "random")) {
       stats::rnorm(n_draws, 0, sigma)
     } else if (identical(system, "average")) {
@@ -209,12 +266,16 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
     idx <- match(class_used, classes)
     Z <- matrix(FALSE, nrow(e), n_draws)
     p_sum <- numeric(nrow(e))
-    if (use_size) si <- size_index(e$resource, e$consumer, animal, log_masses)
+    if (use_size) {
+      si <- size_index(e$resource, e$consumer, animal, log_masses, kind)
+      w_rule <- if ("size_term" %in% rownames(theta)) theta["size_term", ] else
+        rep(size_model$weights[["rule"]], n_draws)
+    }
     for (d in seq_len(n_draws)) {
       l <- L[idx, d]
-      if (use_size) {
-        l <- l + size_shift(size_model, size_model$weights[["rule"]], si, log_masses, d)
-      }
+      if (!is.null(x_link)) l <- l + theta["profile", d] * x_link
+      if (!is.null(a_link)) l <- l + theta["predation", d] * a_link
+      if (use_size) l <- l + size_shift(size_model, w_rule[d], si, log_masses, d, centre[["links"]])
       p_l <- stats::plogis(l)
       Z[, d] <- stats::runif(nrow(e)) < p_l
       p_sum <- p_sum + p_l
@@ -223,7 +284,9 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
       draw_background(metaweb$decay, calibration$decay, n_draws, system, parameter_uncertainty,
                       n_nodes = nrow(metaweb$nodes),
                       size = if (use_size) list(model = size_model, log_masses = log_masses,
-                                                animal = animal))
+                                                animal = animal, kind = kind,
+                                                centre = centre[["decay"]]),
+                      x = x_pair, animal = animal)
     }
     list(P = P, u = u, Z = Z, p_mean = p_sum / n_draws, bg = bg)
   }
@@ -255,12 +318,13 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
   }
   structure(
     list(links = links, z = Z, p = res$P, system_effect = res$u, background = background,
-         masses = if (use_size) 10^log_masses,
+         masses = if (use_size) 10^log_masses, profiles = metaweb$profiles,
          nodes = metaweb$nodes[intersect(draw_node_columns, names(metaweb$nodes))],
          settings = list(n_draws = n_draws, system = system,
                          parameter_uncertainty = parameter_uncertainty,
                          uncalibrated = uncalibrated, seed = seed,
                          size_model = if (use_size) size_model,
+                         size_weights = if (use_size) size_weights_of(calibration, size_model),
                          rule = metaweb$settings$rule,
                          calibration_sources = calibration$settings$sources)),
     class = "bwebs_draws"
@@ -271,6 +335,20 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
 # (the classification gives the metabolic types of calc_fluxes()).
 draw_node_columns <- c("node_id", "taxon", "rank", "role", "node_type", "genus", "subfamily",
                        "family", "order", "class", "phylum", "life_stage")
+
+# Covariate of the diet profile (profile_x()) of the rows of `x` (edges, or
+# the decay table of a metaweb) for a model with parameters `theta`: NULL
+# when the model has no coefficient of the profile.
+profile_covariate <- function(x, theta, call = sys.call(-1)) {
+  if (!"profile" %in% names(theta)) return(NULL)
+  if (is.null(x$profile_frequency)) {
+    abort_input(paste(
+      "The calibration uses the diet profiles in the link probabilities, but the metaweb",
+      "has no frequencies of the profiles; build it with the rule of the calibration."
+    ), call = call)
+  }
+  profile_x(x$profile_frequency)
+}
 
 # Class whose probability applies to each link of `e` (edges without
 # cannibalism; "beyond" uses "class", manual links NA) and its status:
@@ -309,9 +387,14 @@ link_status <- function(e, calibration, uncalibrated, call = sys.call(-1)) {
 # coefficient): in a new system (system = "random", the posterior mean of
 # p_new), with a system effect of 0 ("average") or of a given value, averaged
 # over the posterior draws (or at the estimates of a calibration without
-# draws).
-link_class_probability <- function(calibration, class_used, system = "random") {
+# draws); with the covariates `cov` of the links (a list with any of
+# `profile`, `predation` and `size_term`), for a calibration with their
+# coefficients.
+link_class_probability <- function(calibration, class_used, system = "random", cov = NULL) {
   co <- calibration$coefficients
+  if (length(used_covariates(calibration$theta, cov))) {
+    return(class_rows_probability(calibration, class_used, cov, system))
+  }
   if (identical(system, "random")) {
     p <- if (is.null(co$p_new)) p_new_system(co$estimate, calibration$sigma) else co$p_new
     return(p[match(class_used, co$evidence_class)])
@@ -326,18 +409,50 @@ link_class_probability <- function(calibration, class_used, system = "random") {
   colMeans(stats::plogis(th + s))[match(class_used, co$evidence_class)]
 }
 
+# Probability of links of the classes `class_used` with the covariates `cov`
+# (a list with any of `profile`, `predation` and `size_term`; NULL or absent:
+# 0), from a calibration with their coefficients: in a new system
+# ("random"), with a system effect of 0 ("average") or of a given value,
+# averaged over at most 1000 posterior draws (or at the estimates); NA for a
+# class without a coefficient.
+class_rows_probability <- function(calibration, class_used, cov, system = "random") {
+  co <- calibration$coefficients
+  out <- rep(NA_real_, length(class_used))
+  ci <- match(class_used, co$evidence_class)
+  ok <- which(!is.na(ci))
+  if (!length(ok)) return(out)
+  th <- probability_rows(calibration$draws, calibration$theta, 1000L)
+  used <- used_covariates(calibration$theta, cov)
+  vals <- lapply(stats::setNames(used, used), function(k) cov[[k]][ok])
+  key <- do.call(paste, c(list(ci[ok]), unname(vals)))
+  first <- !duplicated(key)
+  uc <- ci[ok][first]
+  E <- t(th[, uc, drop = FALSE])
+  for (k in used) E <- E + outer(vals[[k]][first], th[, k])
+  p <- if (identical(system, "random")) {
+    rowMeans(p_new_matrix(E, exp(th[, ncol(th)])))
+  } else {
+    rowMeans(stats::plogis(E + if (identical(system, "average")) 0 else system))
+  }
+  out[ok] <- p[match(key, key[first])]
+  out
+}
+
 # Pairs without a link drawn from the taxonomic decay (`cand`, the `decay`
 # table of the metaweb) with the decay model of the calibration (`dk`): in
 # each draw, the parameters (from the posterior draws, the approximate normal
 # sampling distribution or the estimates) and a system effect of the decay
 # model, independent of that of the classes; with `size` (the size model,
-# the log masses and the animal nodes), the size term of each pair. Returns
-# the probability of each evidence profile in each draw (`P`, without the
-# size term), the system effects (`v`), the pairs present in each draw
-# (`present`, indices of the rows of `cand`), the profile of each pair
-# (`idx`, rows of `P`) and the mean probability of each pair (`p_mean`).
+# the log masses and the animal nodes), the size term of each pair; with `x`
+# (the covariates of the diet profile of the pairs), the term of the profile.
+# Returns the probability of each evidence profile in each draw (`P`,
+# without the size term and the term of the diet profile), the system
+# effects (`v`), the pairs present in each draw (`present`, indices of the
+# rows of `cand`), the profile of each pair (`idx`, rows of `P`) and the
+# mean probability of each pair (`p_mean`). With the effect of predation in
+# the model, the pairs whose resource is in `animal` gain it.
 draw_background <- function(cand, dk, n_draws, system, parameter_uncertainty, n_nodes = 50,
-                            size = NULL) {
+                            size = NULL, x = NULL, animal = NULL) {
   K <- length(dk$theta)
   th <- if (parameter_uncertainty && !is.null(dk$draws)) {
     t(dk$draws[sample.int(nrow(dk$draws), n_draws, replace = TRUE), , drop = FALSE])
@@ -346,6 +461,7 @@ draw_background <- function(cand, dk, n_draws, system, parameter_uncertainty, n_
   } else {
     matrix(dk$theta, K, n_draws)
   }
+  rownames(th) <- names(dk$theta)
   th[2:9, ] <- pmax(th[2:9, ], 0)
   sigma <- exp(th[K, ])
   v <- if (identical(system, "random")) {
@@ -371,19 +487,105 @@ draw_background <- function(cand, dk, n_draws, system, parameter_uncertainty, n_
                                     ifelse(ap$generic, "generic", "-"), sep = "/"), NULL))
   for (d in seq_len(n_draws)) L[, d] <- decay_linear(th[, d], cl, rg, ap$generic, z) + v[d]
   idx <- match(id, prof)
-  if (!is.null(size)) si <- size_index(cand$resource, cand$consumer, size$animal, size$log_masses)
+  if (!is.null(size)) {
+    si <- size_index(cand$resource, cand$consumer, size$animal, size$log_masses, size$kind)
+    w_decay <- if ("size_term" %in% rownames(th)) th["size_term", ] else
+      rep(size$model$weights[["decay"]], n_draws)
+    centre <- if (is.null(size$centre)) 0 else size$centre
+  }
+  a <- if ("predation" %in% rownames(th)) as.numeric(cand$resource %in% animal)
   present <- vector("list", n_draws)
   p_sum <- numeric(length(idx))
   for (d in seq_len(n_draws)) {
     l <- L[idx, d]
-    if (!is.null(size)) {
-      l <- l + size_shift(size$model, size$model$weights[["decay"]], si, size$log_masses, d)
-    }
+    if (!is.null(x)) l <- l + th["profile", d] * x
+    if (!is.null(a)) l <- l + th["predation", d] * a
+    if (!is.null(size)) l <- l + size_shift(size$model, w_decay[d], si, size$log_masses, d, centre)
     p <- stats::plogis(l)
     present[[d]] <- which(stats::runif(length(idx)) < p)
     p_sum <- p_sum + p
   }
   list(P = stats::plogis(L), v = v, present = present, idx = idx, p_mean = p_sum / n_draws)
+}
+
+# The calibration whose models apply with the size term: with `size_weights =
+# "estimated"`, the models fitted with its weights (`size_estimated` of a
+# calibration fitted with the masses of its validation webs, or the
+# calibration itself when it holds them); with "fixed", the models without
+# the size term, to which the fixed weights of the size model are added;
+# with NULL, the estimated weights when the calibration has them and no size
+# model is given.
+calibration_for_weights <- function(calibration, size_weights, size_model = NULL,
+                                    call = sys.call(-1)) {
+  own <- estimates_size(calibration)
+  if (is.null(size_weights)) {
+    if (own || is.null(calibration$size_estimated) || !is.null(size_model)) return(calibration)
+    return(calibration$size_estimated)
+  }
+  if (identical(size_weights, "estimated")) {
+    if (own) return(calibration)
+    if (!is.null(calibration$size_estimated)) return(calibration$size_estimated)
+    abort_input(paste(
+      "The calibration has no weights of the size term estimated from the masses of its",
+      "validation webs; calibrate the links with them (validate_rule(masses = )), or use",
+      "size_weights = \"fixed\"."
+    ), call = call)
+  }
+  if (own) {
+    abort_input(paste(
+      "The calibration holds the models fitted with the weights of the size term; use",
+      "size_weights = \"estimated\"."
+    ), call = call)
+  }
+  calibration
+}
+
+# Whether the models of a calibration have the weight of the size term.
+estimates_size <- function(calibration) {
+  "size_term" %in% names(calibration$theta) ||
+    (!is.null(calibration$decay) && "size_term" %in% names(calibration$decay$theta))
+}
+
+# Size model of the size term with a calibration: the curve whose weights
+# the calibration estimated from the masses of its validation webs (an error
+# when another one is given), or `size_model` (NULL: the bundled one) with
+# its fixed weights.
+calibration_size_model <- function(calibration, size_model, call = sys.call(-1)) {
+  est <- calibration$settings$size_model
+  if (!is.null(est)) {
+    if (!is.null(size_model)) {
+      abort_input(paste(
+        "The calibration estimated the weights of the size term with its own curve",
+        "(`settings$size_model` of the calibration); leave `size_model` out."
+      ), call = call)
+    }
+    return(est)
+  }
+  check_size_model(size_model, call = call)
+}
+
+# Centres of the size term for the inferred links and the pairs of the decay
+# (the mean effect of the predation pairs of the validation webs, subtracted
+# when the calibration estimated the weights; 0 otherwise).
+size_centres <- function(calibration) {
+  ct <- calibration$settings$size_centre
+  out <- c(links = 0, decay = 0)
+  if (!is.null(ct)) out[names(ct)] <- ct
+  if (!"size_term" %in% names(calibration$theta)) out[["links"]] <- 0
+  if (is.null(calibration$decay) || !"size_term" %in% names(calibration$decay$theta)) {
+    out[["decay"]] <- 0
+  }
+  out
+}
+
+# Weights of the size term used with a calibration: "estimated" (by the
+# calibration, for the inferred links or the pairs of the decay) or the
+# fixed weights of the size model.
+size_weights_of <- function(calibration, size_model) {
+  est_links <- "size_term" %in% names(calibration$theta)
+  est_decay <- !is.null(calibration$decay) && "size_term" %in% names(calibration$decay$theta)
+  list(rule = if (est_links) "estimated" else size_model$weights[["rule"]],
+       decay = if (est_decay) "estimated" else size_model$weights[["decay"]])
 }
 
 # The probability of a class of evidence depends on the registry that infers
@@ -406,15 +608,35 @@ warn_registries <- function(metaweb, calibration, call = sys.call(-1)) {
   invisible(TRUE)
 }
 
-# Rules that differ only in manual_diet produce the same validation webs;
+# Rules that differ only in manual_diet produce the same validation webs (the
+# order of their settings does not matter);
 # the decay does not change the inferred links (whether it is used is
 # checked where it applies).
 rules_compatible <- function(a, b) {
+  a <- normalise_rule(a)
+  b <- normalise_rule(b)
   a$manual_diet <- character(0)
   b$manual_diet <- character(0)
   a$decay <- NULL
   b$decay <- NULL
-  same_rule(a, b)
+  by_name <- function(r) unclass(r)[sort(names(r), method = "radix")]
+  identical(by_name(a), by_name(b))
+}
+
+# A rule of a version before 0.6.0 (without the settings of the diet
+# profiles) is the same as the default; with predators by their prey and
+# without the profiles in the link probabilities, the settings of the
+# profiles change nothing.
+normalise_rule <- function(r) {
+  if (is.null(r$predator_from)) r$predator_from <- "prey"
+  if (is.null(r$profile_kappa)) r$profile_kappa <- 2
+  if (!"manual_profiles" %in% names(r)) r["manual_profiles"] <- list(NULL)
+  r$profile_prior <- profile_prior_of(r)
+  if (identical(r$predator_from, "prey") && r$profile_prior == "none") {
+    r$profile_kappa <- NULL
+    r$manual_profiles <- NULL
+  }
+  r
 }
 
 #' @export
@@ -442,11 +664,10 @@ print.bwebs_draws <- function(x, ...) {
     varies <- any(apply(m[with_mass, , drop = FALSE], 1L, function(r) {
       diff(range(r, na.rm = TRUE)) > 0
     }))
-    w <- s$size_model$weights
     cat(sprintf("  body masses: %d of %d nodes, %s\n", sum(with_mass), nrow(m),
                 if (varies) "drawn with each draw" else "the same in every draw"))
-    cat(sprintf("  size term: weight %.2g on the inferred links, %.2g on the pairs of the decay\n",
-                w[["rule"]], w[["decay"]]))
+    cat(sprintf("  size term: weight %s on the inferred links, %s on the pairs of the decay\n",
+                size_weight_label(s, "rule"), size_weight_label(s, "decay")))
   }
   st <- table(x$links$status)
   cat("  links: ", paste(names(st), st, sep = " = ", collapse = ", "), "\n", sep = "")

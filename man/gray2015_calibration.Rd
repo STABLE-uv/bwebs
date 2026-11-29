@@ -16,8 +16,9 @@ gray2015_calibration
 \description{
 The Bayesian calibration (\code{\link[=calibrate_links]{calibrate_links()}}, 4 chains of 4000 draws,
 ordered classes of evidence) of \link{gray2015} with the default
-\code{\link[=matching_rule]{matching_rule()}}, including the model of the taxonomic decay of the
-pairs not inferred (\code{decay}), and the 13 validation
+\code{\link[=matching_rule]{matching_rule()}} (predators by their diet profiles and the profiles in
+the probabilities, since version 0.6.0), including the model of the
+taxonomic decay of the pairs not inferred (\code{decay}), and the 13 validation
 webs marked in \link{gray2015_sources}; Tuesday Lake (study 12) was kept apart
 only while the rule was chosen and tested (\link{gray2015_rule_comparison}).
 Studies 13 and 50 are left out together (\code{groups}): 62\% of the links of
@@ -26,5 +27,12 @@ describe the same system, and when each was left out alone the other
 predicted it. Use it with \code{\link[=sample_metawebs]{sample_metawebs()}} for metawebs built with the
 same rule from the same registry; to test a method on Tuesday Lake,
 calibrate it without study 12.
+}
+\details{
+With the body masses of the taxa of the validation webs (from GATEWAy,
+Brose et al. 2005 and \emph{cheddar}; not included, only the counts by mass
+ratio are), it also holds the models fitted with the weights of the size
+term estimated (\code{size_estimated}), which \code{\link[=sample_metawebs]{sample_metawebs()}} uses by
+default with masses (\code{size_weights}).
 }
 \keyword{datasets}
