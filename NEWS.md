@@ -73,9 +73,9 @@
   `validate_rule()`, from the registry without the left-out system. In the
   cross-validation of the 12 webs, the Brier score goes from 0.2106 to
   0.2089 with Gray (9 webs better) and from 0.2061 to 0.2054 with Gray +
-  GATEWAy (6 better, 6 worse). The default is still `"prey"`. The metaweb
-  keeps the profiles (`profiles`) and where the predators came from
-  (`predator_source`).
+  GATEWAy (6 better, 6 worse). It is the default from this version on (see
+  above). The metaweb keeps the profiles (`profiles`) and where the
+  predators came from (`predator_source`).
 * Diet profiles in the link probabilities (`matching_rule(profile_prior =
   "links")` or `"all"`): the logit of every link inferred by the rule (and,
   with `"all"`, of every pair of the taxonomic decay) gains β (f − 1), where
@@ -98,8 +98,8 @@
   independent test (calibrations without it), the score went from 0.1431 to
   0.1367 with the term of the links and to 0.1351 with that of the decay too
   (Gray + GATEWAy; with Gray, from 0.1472 to 0.1466 and 0.1452). A term in
-  the logarithm of the frequency scored worse. The default is still
-  `"none"`.
+  the logarithm of the frequency scored worse. `"all"` is the default from
+  this version on (see above).
 * Preferences by the diet profiles in the fluxes (`calc_fluxes(preferences =
   "profile", profiles = )`): every consumer splits its intake between the
   types of its resources in the web (animals, producers, macrophytes,
@@ -117,8 +117,8 @@
   `values` and per consumer in `nodes`), since a consumer whose links in a
   draw miss the main types of its profile takes all its intake from the
   others. With `engine = "fluxweb"`, *fluxweb* takes the preferences as the
-  weights of the links (`bioms.prefs = FALSE`). The default is still
-  `"biomass"`.
+  weights of the links (`bioms.prefs = FALSE`). It is the default, when
+  there are profiles, from this version on (see above).
 * Weights of the size term estimated by the calibration: with the body
   masses of the taxa of the validation webs (`validate_rule(masses = )`, or
   `calibrate_links(masses = )`), the links and pairs are counted by the mass
@@ -146,8 +146,8 @@
   predation pair and give sparser webs (on Tuesday Lake, fewer links, prey
   per consumer and omnivores); the estimated ones keep the links of the webs
   without the size term and move the predation links towards lighter prey.
-  Calibrations without masses, such as the bundled ones, have only the fixed
-  weights.
+  Calibrations without masses have only the fixed weights; the bundled ones
+  have both.
 * A size model can have one curve per kind of predator (`size_model$kinds`,
   invertebrates and vertebrates by class). Curves fitted to the lakes and
   streams of GATEWAy only (optimum about 400,000 times the mass of the prey,
@@ -167,8 +167,9 @@ The profiles change the links only through the predators of
 the fluxes only with `preferences = "profile"`. With the rule of earlier
 versions, `matching_rule(predator_from = "prey", profile_prior = "none")`,
 and a calibration of 0.5.0 (without the models of the size term), the
-results are those of 0.5.0 with the same registries: the weights of the size
-term are then the fixed ones, and the draws have no profiles for the
+results are those of 0.5.0 with the same registries (the `gateway` of
+0.5.0, since its taxonomy is corrected in this version): the weights of the
+size term are then the fixed ones, and the draws have no profiles for the
 preferences of the fluxes.
 
 ## Changes
