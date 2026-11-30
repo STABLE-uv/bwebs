@@ -11,6 +11,7 @@ calibrate_links(
   rule = matching_rule(),
   predation = FALSE,
   masses = NULL,
+  weights = NULL,
   size_model = NULL,
   method = "bayes",
   monotone = TRUE,
@@ -21,18 +22,22 @@ calibrate_links(
   n_warmup = 1000L,
   quadrature = 20L,
   seed = NULL,
+  cores = 1L,
   quiet = FALSE
 )
 }
 \arguments{
 \item{x}{A \code{\link[=validate_rule]{validate_rule()}} result, or a registry in the format of
 \code{\link[=as_registry]{as_registry()}}; with a registry, \code{\link[=validate_rule]{validate_rule()}} is run first with
-\code{sources}, \code{groups}, \code{rule} and \code{masses}.}
+\code{sources}, \code{groups}, \code{rule}, \code{predation}, \code{masses} and \code{weights}.}
 
-\item{sources, groups, rule, predation, masses}{Passed to \code{\link[=validate_rule]{validate_rule()}}
-when \code{x} is a registry; with a validation they are taken from it and
-must not be given. The calibration only applies to metawebs built with
-the same rule.}
+\item{sources, groups, rule, predation, masses, weights}{Passed to
+\code{\link[=validate_rule]{validate_rule()}} when \code{x} is a registry; with a validation they are
+taken from it and must not be given. The calibration only applies to
+metawebs built with the same rule. With \code{weights}, the marginal
+likelihood of each validation web (its effect integrated) is raised to
+its weight in both models, and so are the predation pairs in the centre
+of the size term.}
 
 \item{size_model}{With the masses of the validation webs, the curve of the
 size term (a size model such as \link{size_model}, whose curves by kind of
@@ -64,7 +69,16 @@ approximation).}
 
 \item{seed}{\code{NULL} (default) to use the current random number stream, or a
 number (\code{method = "bayes"}). When given, the result is reproducible and
-the global random number stream is restored afterwards.}
+the global random number stream is restored afterwards. Each chain
+starts from its own seed (\code{seed}, \code{seed + 1}, ...; without a seed, seeds
+drawn from the current stream), so the result does not depend on
+\code{cores}.}
+
+\item{cores}{Number of chains sampled at the same time, in forked
+processes (\code{\link[parallel:mclapply]{parallel::mclapply()}}; \code{method = "bayes"}). On Windows the
+chains always run one after another. With many validation webs (such as
+the 73 of the bundled calibrations) the sampling takes hours, and two
+to four cores divide that time.}
 
 \item{quiet}{If \code{FALSE}, report progress with messages.}
 }

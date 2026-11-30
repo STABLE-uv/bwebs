@@ -1314,6 +1314,469 @@ every former default stays an option (`predator_from = "prey"`,
 `preferences = "biomass"`), as another combination may suit another
 community better.
 
+## Thirteenth phase: external test on the freshwater webs of GATEWAy (version 0.7.0, phase 0; `dev/validation/gateway_external.R`)
+
+GATEWAy holds freshwater webs that are not validation webs of Gray et al.
+(2015): the 50 Adirondack lakes of Havens (1992, with Sutherland 1989; 13 to
+75 taxa, 8426 links), the 10 streams of the Taieri of Townsend et al. (1998;
+79 to 113 taxa, 5856 links) and Lake Malawi (Nsiku 1999), all with the body
+masses of their taxa. Before they enter the selection and the calibration,
+version 0.6.0 was scored on them as it is: the default rule and the bundled
+calibrations, each system left out of the registries (its webs and every
+study that shares at least 10% of the links of one of its webs, or of its
+webs pooled: the 50 and 10 webs of GATEWAy and 3 and 5 studies of GloBI;
+none of Gray), one metaweb of the 211 (Adirondack) or 252 (Taieri) nodes of
+each system, and every web scored with its nodes and links
+(`score_metaweb()`; the reference gives every pair the mean connectance of
+the validation webs of the calibration). The nodes are the names of
+GATEWAy cleaned and classified as in `dev/gateway/process_gateway.R`, one
+per name and life stage; 22 names without a class were classified in the
+script (detritus, generic algae, macrophytes, mosses, terrestrial
+invertebrates and three insects), and detritus and macrophytes take the
+names of their kind in the registries as aliases. Lake Malawi was not
+scored: 25 of its 27 names are local names of fish or generic groups
+without a classification.
+
+Mean Brier score (skill) of the webs of each system:
+
+| System | Registry | No size term | Fixed weights | Estimated weights (default) |
+|---|---|---|---|---|
+| Adirondack (50 lakes; reference 0.1687) | Gray | 0.1317 (0.220) | 0.1285 (0.240) | 0.1294 (0.234) |
+|  | Gray + GATEWAy | 0.1266 (0.251) | 0.1254 (0.258) | 0.1255 (0.257) |
+|  | Gray + GloBI | 0.1298 (0.232) | 0.1298 (0.232) | 0.1284 (0.240) |
+| Taieri (10 streams; reference 0.1474) | Gray | 0.1381 (0.063) | 0.1261 (0.146) | 0.1368 (0.072) |
+|  | Gray + GATEWAy | 0.1337 (0.094) | 0.1252 (0.152) | 0.1324 (0.102) |
+|  | Gray + GloBI | 0.1364 (0.075) | 0.1328 (0.099) | 0.1341 (0.090) |
+
+Every web scores better than the reference. In the Adirondack lakes the
+skill (0.23 to 0.26) is that of the independent test on Tuesday Lake with
+the defaults of 0.6.0 (0.19 to 0.24, calibrations without it; twelfth
+phase), and the estimated and fixed weights tie (difference 0.0001,
+standard error 0.0006; the estimated better in 28 of 50 lakes). In the
+Taieri streams the skill is much lower, and the fixed weights do better in
+all 10 (by 0.0073, standard error 0.0006). Gray + GATEWAy is the best
+registry in both systems, as in the cross-validation; Gray + GloBI does
+better than Gray alone without the size term and with the estimated
+weights, and worse with the fixed weights.
+
+The Taieri streams have twice as many links expected (the sum of the
+probabilities of their pairs) as observed (2.0 with Gray + GATEWAy; 1.2 in
+the lakes): the rule infers 3060 links per stream against 585 observed
+(precision 0.17, recall 0.88), and 233 against 166 in the lakes (precision
+0.45, recall 0.63). By class of evidence (Gray + GATEWAy, estimated
+weights; pairs, mean probability and share observed, pooled over the webs;
+Tuesday Lake is one of the 13 webs of the bundled calibrations, so its
+column is in sample):
+
+| Evidence | Adirondack | Taieri | Tuesday Lake |
+|---|---|---|---|
+| exact | 234; 0.54; 0.74 | 41; 0.51; 0.59 | 38; 0.56; 0.71 |
+| genus | 2168; 0.51; 0.74 | 1543; 0.50; 0.31 | 224; 0.52; 0.56 |
+| subfamily | 58; 0.29; 0.09 | 2096; 0.37; 0.20 | – |
+| family | 3430; 0.41; 0.59 | 7179; 0.33; 0.23 | 214; 0.42; 0.44 |
+| order | 2343; 0.36; 0.20 | 15255; 0.30; 0.11 | 389; 0.29; 0.11 |
+| class | 3435; 0.37; 0.24 | 3931; 0.32; 0.18 | 90; 0.28; 0.03 |
+| generic | – | 554; 0.49; 0.19 | – |
+| decay | 31947; 0.15; 0.10 | 11862; 0.12; 0.06 | 1652; 0.18; 0.13 |
+
+In the lakes and on Tuesday Lake, the links supported by the taxon itself,
+its genus or (in the lakes) its family are observed more often than their
+probability, and those that need an order or a class less often: the
+gradient between the classes is steeper than the calibrated one, which is
+almost flat (with Gray + GATEWAy, 0.53 for the taxon and its genus and 0.40
+for the order and the class in a new system). In the Taieri streams every
+class but the taxon itself is observed between a third and two thirds as
+often as its probability, the order (half of the pairs inferred) and the
+generic groups of algae least: the webs of Townsend et al. (1998) are
+sparser than the registries make their taxa, which the model describes
+only as the effect of a system.
+
+Caveats: the bundled calibrations were fitted with registries that hold
+these webs (as evidence for the validation webs, not as webs scored), and
+`size_model` was fitted to the aquatic webs of GATEWAy, these included.
+
+## Fourteenth phase: cross-validation with 13 systems (version 0.7.0, phase 1; `dev/validation/systems_validation.R`)
+
+The 50 Adirondack lakes and the 10 Taieri streams of GATEWAy join the 12
+validation webs of Gray et al. (2015), each set as one system: 13 systems
+left out one at a time (webs 13 and 50 together, as before), every system
+weighing as one web in the fits and in the means (`validate_rule(weights =
+"systems")`), and Tuesday Lake as the final test, with the calibrations of
+the 13 systems. As in the twelfth phase: maximum likelihood, the models
+fitted to the other systems without the size term, with its fixed weights
+and with its weights estimated, and the curve of the size term of each fold
+fitted without the system left out (for the new systems, the aquatic webs of
+GATEWAy without their webs). The validation webs of GATEWAy are its studies
+in `gateway`, with the masses of GATEWAy of each web. In the copies of the
+registries used here the names of detritus, macrophytes, mosses and
+terrestrial invertebrates are the same in every study, as a user matches
+such nodes with aliases (otherwise the detritus of a system left out has no
+records to be matched with), and the webs of the new systems are rebuilt
+without every study that shares at least 10% of their links (3 and 5
+studies of GloBI; none of Gray or of the rest of GATEWAy).
+
+Mean Brier score over the 13 systems (each the weighted mean of its webs)
+and, in parentheses, the paired difference from the defaults of 0.5.0
+(predators by their prey, no profiles, fixed weights) with its standard
+error over the systems:
+
+| Registry | Rule | No size term | Fixed weights | Estimated weights |
+|---|---|---|---|---|
+| Gray | of 0.5.0 | 0.2034 (+0.0034 ± 0.0043) | 0.2000 | 0.1992 (−0.0008 ± 0.0047) |
+|  | of 0.6.0 | 0.2022 (+0.0022 ± 0.0058) | 0.1974 (−0.0026 ± 0.0022) | 0.2002 (+0.0002 ± 0.0063) |
+| Gray + GATEWAy | of 0.5.0 | 0.1980 (+0.0031 ± 0.0041) | 0.1949 | 0.1932 (−0.0017 ± 0.0047) |
+|  | of 0.6.0 | 0.1910 (−0.0039 ± 0.0050) | 0.1874 (−0.0075 ± 0.0029) | 0.1892 (−0.0056 ± 0.0057) |
+| Gray + GloBI | of 0.5.0 | 0.1908 (+0.0028 ± 0.0039) | 0.1879 | 0.1858 (−0.0022 ± 0.0045) |
+|  | of 0.6.0 | 0.1887 (+0.0007 ± 0.0079) | 0.1888 (+0.0008 ± 0.0080) | 0.1871 (−0.0008 ± 0.0074) |
+
+By group of systems (fixed / estimated weights):
+
+| Registry | Rule | Webs of Gray (11 systems) | Adirondack | Taieri | Tuesday Lake |
+|---|---|---|---|---|---|
+| Gray | of 0.5.0 | 0.2113 / 0.2099 | 0.1459 / 0.1415 | 0.1297 / 0.1398 | 0.1456 / 0.1394 |
+|  | of 0.6.0 | 0.2087 / 0.2113 | 0.1462 / 0.1440 | 0.1249 / 0.1338 | 0.1428 / 0.1386 |
+| Gray + GATEWAy | of 0.5.0 | 0.2049 / 0.2025 | 0.1455 / 0.1422 | 0.1336 / 0.1414 | 0.1343 / 0.1336 |
+|  | of 0.6.0 | 0.1960 / 0.1977 | 0.1511 / 0.1492 | 0.1281 / 0.1358 | 0.1298 / 0.1275 |
+| Gray + GloBI | of 0.5.0 | 0.1970 / 0.1940 | 0.1414 / 0.1412 | 0.1352 / 0.1394 | 0.1476 / 0.1433 |
+|  | of 0.6.0 | 0.1978 / 0.1959 | 0.1425 / 0.1409 | 0.1359 / 0.1370 | 0.1459 / 0.1415 |
+
+With the 13 systems the defaults of 0.6.0 still improve the defaults of 0.5.0
+with Gray + GATEWAy, the registry of the examples (by 0.0075 with the fixed
+weights, three standard errors, 9 of 13 systems better; by 0.006 on
+Tuesday Lake with the estimated weights), slightly with Gray alone, and tie
+with Gray + GloBI. The profiles help in the Taieri streams and in the webs of
+Gray and hurt in the Adirondack lakes with Gray + GATEWAy (0.142 to 0.149).
+As in 0.6.0, the fixed weights do better in the cross-validation with Gray
+and Gray + GATEWAy (most of all in the Taieri streams) and the estimated
+weights on Tuesday Lake with every registry. Gray + GloBI is now the best
+registry in the cross-validation and Gray + GATEWAy on Tuesday Lake.
+
+The new systems in the fits improve the predictions of the webs of Gray with
+every registry and rule, by 0.0007 to 0.003 (for instance, with the defaults
+of 0.6.0 and Gray + GATEWAy, 0.1976 to 0.1960 with the fixed weights; the
+same 11 systems in the twelfth phase, weighted as here), and Tuesday Lake
+with Gray + GATEWAy (0.1285 to 0.1275) and Gray (0.1464 to 0.1456 with the
+defaults of 0.5.0), but worsen Tuesday Lake with Gray + GloBI (0.1366 to
+0.1415 with the defaults of 0.6.0; 0.1348 to 0.1476 with those of 0.5.0).
+
+## Fifteenth phase: selection with 13 systems (version 0.7.0, phase 2; `dev/validation/systems_selection.R`, `systems_diagnostics.R`, `systems_decay.R`, `systems_priors.R`)
+
+The setup of the fourteenth phase, now in `dev/validation/systems_setup.R`
+(it gives the same scores to the last digit): the 13 systems left out one at
+a time, each weighing as one web, maximum likelihood, the models fitted
+without the size term, with its fixed weights and with its weights
+estimated, and Tuesday Lake as the final test with the calibrations of the
+13 systems. Every variant changes one setting of the defaults of 0.6.0;
+differences are paired by system, with their standard error over the 13
+systems.
+
+### The profiles in the Adirondack lakes (`systems_diagnostics.R`)
+
+With Gray + GATEWAy and the fixed weights, the defaults of 0.6.0 score
+0.1511 in the lakes and those of 0.5.0 0.1455. Taking the predators from the
+profiles changes nothing there (no consumer of the lakes changes its
+status: 0.1455 with the predators by their profile and no profiles in the
+probabilities), so the difference comes from the term of the profile in the
+probabilities: it improves the inferred links (their part of the score,
+0.0387 to 0.0367) and worsens the pairs of the decay (0.1068 to 0.1142). The
+same pairs without and with the term (predators by their prey), by the
+frequency f with which the profile of the consumer records the type of the
+resource (pairs pooled over the 50 lakes):
+
+| Pairs | f | Pairs | Observed | Mean probability without / with the term | Change of the score |
+|---|---|---|---|---|---|
+| decay | < 0.05 | 14238 | 21% | 0.112 / 0.046 | +0.0095 |
+|  | 0.05 to 0.95 | 18547 | 6% | 0.046 / 0.039 | −0.0007 |
+|  | ≥ 0.95 | 4196 | 23% | 0.064 / 0.113 | −0.0014 |
+| links | < 0.95 | 584 | 34% | 0.34 / 0.26 | +0.0001 |
+|  | ≥ 0.95 | 6050 | 50% | 0.31 / 0.38 | −0.0021 |
+
+The pairs of the decay with f < 0.05 that are links in the lakes are those of
+the planktonic crustaceans with the algae: 4031 pairs of cladocerans
+(Branchiopoda) with producers, 41% of them links, and 4082 of copepods
+(Maxillopoda), 31%. Without the lakes, the registries hold each of these
+taxa in a single study: the cladocerans of Gray + GATEWAy eat only detritus
+there (the profiles of Daphniidae, Chydoridae and Diplostraca come from one
+study each, with one or two records) and the copepods only animals
+(Cyclopidae and Diaptomidae, one study), so their profiles never record
+producers; the classes, at the top of the tree of the profiles, are not
+shrunk towards anything. The 38 rotifers have no records as consumers and
+take the profile of all the consumers. The term learns from the other
+systems that a type never recorded in a profile is seldom eaten, which holds
+where the profiles are well informed (fish and producers in the lakes, f <
+0.05: 993 pairs, none linked; cladocerans and animals: 4930 pairs, 3%
+linked) but not for these consumers. With the lakes in the registry, as for
+a user of Gray + GATEWAy, these families and classes have 23 to 52 studies,
+and producers in three quarters or more of them.
+
+### Where the profiles act
+
+Mean Brier score over the 13 systems with the fixed weights (paired
+difference from the defaults of 0.6.0) and with the estimated weights; by
+group of systems with the fixed weights; Tuesday Lake with the fixed and
+the estimated weights. "Predators" are taken from the prey or the profile;
+"term", where the term of the profile enters the probabilities:
+
+| Registry | Predators; term | 13 systems: fixed / estimated | Webs of Gray / Adirondack / Taieri | Tuesday Lake |
+|---|---|---|---|---|
+| Gray | prey; none (0.5.0) | 0.2000 (+0.0026 ± 0.0022) / 0.1992 | 0.2113 / 0.1459 / 0.1297 | 0.1456 / 0.1394 |
+|  | profile; none | 0.1998 (+0.0023 ± 0.0020) / 0.1992 | 0.2111 / 0.1456 / 0.1295 | 0.1455 / 0.1393 |
+|  | prey; links and decay | 0.1976 (+0.0002 ± 0.0005) / 0.2001 | 0.2089 / 0.1464 / 0.1254 | 0.1427 / 0.1385 |
+|  | profile; links | 0.1962 (−0.0013 ± 0.0012) / 0.1971 | 0.2073 / 0.1440 / 0.1257 | 0.1442 / 0.1390 |
+|  | profile; links and decay (0.6.0) | 0.1974 / 0.2002 | 0.2087 / 0.1462 / 0.1249 | 0.1428 / 0.1386 |
+| Gray + GATEWAy | prey; none (0.5.0) | 0.1949 (+0.0075 ± 0.0029) / 0.1932 | 0.2049 / 0.1455 / 0.1336 | 0.1343 / 0.1336 |
+|  | profile; none | 0.1946 (+0.0073 ± 0.0026) / 0.1934 | 0.2045 / 0.1455 / 0.1349 | 0.1347 / 0.1339 |
+|  | prey; links and decay | 0.1873 (−0.0000 ± 0.0006) / 0.1887 | 0.1961 / 0.1510 / 0.1273 | 0.1302 / 0.1276 |
+|  | profile; links | 0.1877 (+0.0003 ± 0.0011) / 0.1882 | 0.1970 / 0.1437 / 0.1286 | 0.1293 / 0.1288 |
+|  | profile; links and decay (0.6.0) | 0.1874 / 0.1892 | 0.1960 / 0.1511 / 0.1281 | 0.1298 / 0.1275 |
+| Gray + GloBI | prey; none (0.5.0) | 0.1879 (−0.0008 ± 0.0080) / 0.1858 | 0.1970 / 0.1414 / 0.1352 | 0.1476 / 0.1433 |
+|  | profile; none | 0.1876 (−0.0011 ± 0.0082) / 0.1853 | 0.1966 / 0.1412 / 0.1354 | 0.1484 / 0.1437 |
+|  | prey; links and decay | 0.1893 (+0.0006 ± 0.0004) / 0.1876 | 0.1983 / 0.1436 / 0.1363 | 0.1453 / 0.1412 |
+|  | profile; links | 0.1895 (+0.0008 ± 0.0003) / 0.1878 | 0.1981 / 0.1469 / 0.1376 | 0.1459 / 0.1418 |
+|  | profile; links and decay (0.6.0) | 0.1888 / 0.1871 | 0.1978 / 0.1425 / 0.1359 | 0.1459 / 0.1415 |
+
+The predators by their profile and by their prey tie with every registry
+(within 0.0006). The term of the profile in the links helps with every
+registry but Gray + GloBI; in the pairs of the decay it helps with Gray +
+GloBI (links and decay against links only, −0.0008 ± 0.0003, 10 of 13
+systems), ties with Gray + GATEWAy (it helps the webs of Gray and hurts the
+Adirondack lakes, above) and hurts with Gray (+0.0013 ± 0.0012). With Gray +
+GloBI the profiles move single systems by much more than the mean: they
+worsen webs 23 (0.153 to 0.226; *Phoxinus phoxinus* eating the diatoms), 11
+and 59 and improve webs 27, 58 and 49 by 0.02 to 0.04. With the estimated
+weights the links only do best with Gray and Gray + GATEWAy. No variant is
+better than the defaults of 0.6.0 with every registry.
+
+### Shrinkage of the profiles
+
+Gray + GATEWAy (fixed / estimated weights; difference from κ = 2 with the
+fixed weights); "classes shrunk": the classes (the taxa of the tree of the
+profiles without a parent) shrunk towards the mixture of all the consumers
+(`root` of `diet_profiles()`), with the same weight n / (n + κ) as the other
+taxa towards their parents (an internal switch of the rule for this test,
+`profile_root`):
+
+| Shrinkage | 13 systems: fixed / estimated | Adirondack: fixed / estimated | Tuesday Lake: fixed / estimated |
+|---|---|---|---|
+| κ = 1 | 0.1872 (−0.0001 ± 0.0003) / 0.1890 | 0.1510 / 0.1490 | 0.1294 / 0.1271 |
+| κ = 2 (default) | 0.1874 / 0.1892 | 0.1511 / 0.1492 | 0.1298 / 0.1275 |
+| κ = 5 | 0.1881 (+0.0008 ± 0.0008) / 0.1897 | 0.1513 / 0.1495 | 0.1301 / 0.1280 |
+| κ = 2, classes shrunk | 0.1871 (−0.0003 ± 0.0004) / 0.1891 | 0.1495 / 0.1475 | 0.1302 / 0.1278 |
+| κ = 5, classes shrunk | 0.1878 (+0.0005 ± 0.0010) / 0.1898 | 0.1486 / 0.1467 | 0.1325 / 0.1302 |
+
+κ makes no difference that the systems can tell, as in 0.6.0. Shrinking the
+classes moves the profiles of the planktonic crustaceans of the lakes only
+part of the way (the frequency of producers of Branchiopoda, from one
+study, goes from 0 to 0.27, and that of Daphniidae, under it with the same
+study, to 0.12): it recovers about a quarter of the loss in the lakes and
+ties elsewhere.
+
+### Priors of the calibration (`systems_priors.R`)
+
+The posterior of the calibration of the 13 systems (Gray + GATEWAy, the
+defaults of 0.6.0, without the size term) with the default priors and with
+half and twice each scale, summarised by its mode and the curvature at the
+mode (sampling the posterior of the 72 webs took more than ten minutes for
+the model of the classes alone; the samplers of `calibrate_links()` start
+from this mode). Probability of
+each class in a new system, standard deviation of the web effects σ, and
+the coefficients that move most:
+
+| Parameter | Default (sd at the mode) | prior_sd 0.75 / 3 | prior_sigma 1.25 / 5 |
+|---|---|---|---|
+| p, taxon and genus | 0.533 | 0.521 / 0.537 | 0.534 / 0.533 |
+| p, subfamily and family | 0.428 | 0.417 / 0.432 | 0.428 / 0.428 |
+| p, order and class | 0.398 | 0.386 / 0.401 | 0.397 / 0.398 |
+| p, generic | 0.579 | 0.566 / 0.583 | 0.580 / 0.578 |
+| σ of the classes | 1.18 (0.24) | 1.18 / 1.18 | 1.15 / 1.19 |
+| β of the profile, links | 1.14 (0.08) | 1.13 / 1.14 | 1.14 / 1.14 |
+| decay: intercept | −1.06 (0.24) | −1.00 / −1.07 | −1.06 / −1.06 |
+| decay: step to a consumer of the phylum | 1.48 (0.52) | 1.24 / 1.58 | 1.47 / 1.48 |
+| decay: β of the profile | 1.72 (0.10) | 1.70 / 1.72 | 1.72 / 1.72 |
+| decay: σ | 0.76 (0.17) | 0.76 / 0.76 | 0.75 / 0.76 |
+
+Halving the scale of the coefficients pulls the probabilities of the
+classes down by about 0.012, and changing it moves the weakly identified
+steps of the decay (to the consumers resolved at their phylum or at no
+level, sd 0.52) by up to 0.24 on the logit scale; the other changes are at
+most 0.03 in σ and about 0.004 in the probabilities. The priors do not
+drive the calibration of the 13 systems.
+
+### Levels of the matching
+
+The defaults of 0.6.0 (start at family, climb up to class, 5 partners) and
+one change at a time (13 systems with the fixed weights: mean, paired
+difference ± standard error and systems better; with the estimated weights:
+mean and difference; by group with the fixed weights; Tuesday Lake with the
+fixed and the estimated weights):
+
+| Registry | Rule | 13 systems: fixed / estimated | Webs of Gray / Adirondack / Taieri | Tuesday Lake |
+|---|---|---|---|---|
+| Gray | family, up to class, 5 partners (0.6.0) | 0.1974 / 0.2002 | 0.2087 / 0.1462 / 0.1249 | 0.1428 / 0.1386 |
+|  | start at genus | 0.1959 (−0.0015 ± 0.0016; 8 better) / 0.1989 (−0.0013 ± 0.0021) | 0.2071 / 0.1472 / 0.1225 | 0.1519 / 0.1481 |
+|  | start at order | 0.1952 (−0.0023 ± 0.0026; 8 better) / 0.1961 (−0.0040 ± 0.0027) | 0.2055 / 0.1581 / 0.1186 | 0.1337 / 0.1295 |
+|  | start at class | 0.1901 (−0.0073 ± 0.0033; 9 better) / 0.1897 (−0.0105 ± 0.0030) | 0.2002 / 0.1500 / 0.1193 | 0.1398 / 0.1332 |
+|  | climb up to order | 0.1976 (+0.0002 ± 0.0016; 6 better) / 0.1986 (−0.0015 ± 0.0011) | 0.2089 / 0.1490 / 0.1220 | 0.1474 / 0.1434 |
+|  | 1 partner | 0.1989 (+0.0015 ± 0.0008; 3 better) / 0.2010 (+0.0008 ± 0.0008) | 0.2101 / 0.1473 / 0.1270 | 0.1443 / 0.1408 |
+|  | 10 partners | 0.1959 (−0.0015 ± 0.0007; 11 better) / 0.1980 (−0.0021 ± 0.0008) | 0.2070 / 0.1450 / 0.1246 | 0.1412 / 0.1367 |
+|  | start at order, 10 partners | 0.1949 (−0.0025 ± 0.0025; 8 better) / 0.1956 (−0.0046 ± 0.0026) | 0.2052 / 0.1582 / 0.1187 | 0.1334 / 0.1293 |
+| Gray + GATEWAy | family, up to class, 5 partners (0.6.0) | 0.1874 / 0.1892 | 0.1960 / 0.1511 / 0.1281 | 0.1298 / 0.1275 |
+|  | start at genus | 0.1895 (+0.0021 ± 0.0014; 4 better) / 0.1904 (+0.0012 ± 0.0021) | 0.1981 / 0.1566 / 0.1278 | 0.1280 / 0.1255 |
+|  | start at order | 0.1844 (−0.0030 ± 0.0025; 9 better) / 0.1833 (−0.0059 ± 0.0030) | 0.1940 / 0.1456 / 0.1173 | 0.1228 / 0.1211 |
+|  | start at class | 0.1846 (−0.0028 ± 0.0031; 9 better) / 0.1842 (−0.0050 ± 0.0037) | 0.1941 / 0.1474 / 0.1175 | 0.1316 / 0.1314 |
+|  | climb up to order | 0.1877 (+0.0003 ± 0.0017; 9 better) / 0.1881 (−0.0011 ± 0.0014) | 0.1966 / 0.1549 / 0.1228 | 0.1269 / 0.1234 |
+|  | 1 partner | 0.1912 (+0.0038 ± 0.0026; 3 better) / 0.1935 (+0.0043 ± 0.0028) | 0.1999 / 0.1580 / 0.1285 | 0.1276 / 0.1246 |
+|  | 10 partners | 0.1869 (−0.0004 ± 0.0009; 8 better) / 0.1877 (−0.0015 ± 0.0010) | 0.1957 / 0.1514 / 0.1260 | 0.1239 / 0.1198 |
+|  | start at order, 10 partners | 0.1840 (−0.0033 ± 0.0025; 9 better) / 0.1831 (−0.0061 ± 0.0030) | 0.1936 / 0.1446 / 0.1178 | 0.1228 / 0.1214 |
+| Gray + GloBI | family, up to class, 5 partners (0.6.0) | 0.1888 / 0.1871 | 0.1978 / 0.1425 / 0.1359 | 0.1459 / 0.1415 |
+|  | start at genus | 0.1903 (+0.0015 ± 0.0019; 3 better) / 0.1874 (+0.0003 ± 0.0021) | 0.1983 / 0.1488 / 0.1442 | 0.1543 / 0.1499 |
+|  | start at order | 0.1950 (+0.0063 ± 0.0027; 3 better) / 0.1939 (+0.0068 ± 0.0030) | 0.2045 / 0.1570 / 0.1290 | 0.1506 / 0.1465 |
+|  | 10 partners | 0.1884 (−0.0003 ± 0.0007; 7 better) / 0.1867 (−0.0004 ± 0.0007) | 0.1975 / 0.1426 / 0.1342 | 0.1479 / 0.1434 |
+
+The best starting level depends on the registry. With Gray alone,
+starting at class (every node takes at once the records of its class and
+of its finer taxa) gives the lowest score of the whole selection (−0.0073 ±
+0.0033 with the fixed weights, −0.0105 ± 0.0030 with the estimated ones;
+Tuesday Lake 0.1398 and 0.1332, from 0.1428 and 0.1386); with Gray +
+GATEWAy, starting at order (−0.0030 ± 0.0025 and −0.0059 ± 0.0030, 9 and 11
+systems better; Tuesday Lake 0.1228 and 0.1211, from 0.1298 and 0.1275;
+starting at class ties in the cross-validation and does worse on Tuesday
+Lake); with Gray + GloBI, starting at family, since starting at order is
+worse (+0.0063 ± 0.0027, 3 systems better; Tuesday Lake 0.1506 and 0.1465)
+and so is starting at genus (+0.0015 ± 0.0019, 3 systems better; Tuesday
+Lake 0.1543 and 0.1499). The larger the registry, the less the matching
+should generalise. A coarser start adds links of the
+classes order and class, which the model of the classes calibrates; with
+the family start most of those pairs are left to the decay, which in the
+calibration of the 13 systems gives the same probability to a consumer
+resolved at its family, its order or its class (its steps between them are
+0; priors, above). The metawebs of a coarser start are denser: with Gray +
+GATEWAy the rule infers 63,176 links in the 72 webs starting at order and
+72,838 starting at class, against 52,832 (precision 0.25 and 0.24 against
+0.29; recall 0.71 and 0.77 against 0.68).
+
+Starting at genus and climbing only up to order give no consistent
+difference. With 1 partner the score is worse with both registries in which
+it was tried (+0.0015 ± 0.0008 with Gray, 3 systems better; +0.0038 ±
+0.0026 with Gray + GATEWAy), which settles the old question of going back
+to the threshold of the reanalysis. With 10 partners it is slightly better
+with every registry (−0.0015 ± 0.0007 with Gray, 11 systems better;
+−0.0004 ± 0.0009 with Gray + GATEWAy, 8; −0.0003 ± 0.0007 with Gray +
+GloBI, 7) and on Tuesday Lake with Gray and Gray + GATEWAy (0.1239 and
+0.1198 with the latter), not with Gray + GloBI (0.1479 and 0.1434). Starting
+at order with 10 partners adds little to starting at order (−0.0003 to
+−0.0005).
+
+### Taxonomic decay (`systems_decay.R`)
+
+The cross-validation of the defaults of 0.6.0 with Gray + GATEWAy, scored
+with the decay of the package (with the size of the web as a covariate),
+without the size of the web and without the decay (the pairs without an
+inferred link at 0, as in WebBuilder):
+
+| Decay | 13 systems: fixed / estimated | Webs of Gray / Adirondack / Taieri (fixed) |
+|---|---|---|
+| with the size of the web (default) | 0.1874 / 0.1892 | 0.1960 / 0.1511 / 0.1281 |
+| without the size of the web | 0.1875 (+0.0001 ± 0.0006) / 0.1891 (−0.0001 ± 0.0006) | 0.1961 / 0.1524 / 0.1281 |
+| off | 0.1969 (+0.0096 ± 0.0028; 2 systems better) / 0.1970 (+0.0078 ± 0.0036) | 0.2057 / 0.1663 / 0.1311 |
+
+The decay is still needed (11 of 13 systems worse without it); its
+covariate of the size of the web makes no difference with Gray + GATEWAy
+(it was added in 0.3.0 for Gray + GloBI, −0.0012 ± 0.0019 with 12 webs).
+
+### Weights of the size term
+
+The fixed weights against the estimated ones, paired by system (fixed
+minus estimated; standard error over the 13 systems; defaults of 0.6.0),
+and on Tuesday Lake:
+
+| Registry | 13 systems | Systems better with the fixed weights | Tuesday Lake: fixed / estimated |
+|---|---|---|---|
+| Gray | −0.0027 ± 0.0045 | 8 | 0.1428 / 0.1386 |
+| Gray + GATEWAy | −0.0019 ± 0.0039 | 7 | 0.1298 / 0.1275 |
+| Gray + GloBI | +0.0016 ± 0.0037 | 8 | 0.1459 / 0.1415 |
+
+With every variant of the selection the difference stays within its
+standard error (−0.0030 to +0.0029), while the estimated weights do better
+on Tuesday Lake with every registry and variant but the start at class
+with Gray + GATEWAy (tie). The cross-validation does not separate them: the
+systems split about evenly (7 or 8 of 13 better with the fixed weights),
+and the Taieri streams do better with the fixed ones with every registry
+(by 0.001 to 0.009).
+
+### Summary
+
+No change of the profiles beats the defaults of 0.6.0 with every registry:
+the predators by their profile tie with those by their prey, the term of the
+profile in the decay helps with Gray + GloBI, ties with Gray + GATEWAy and
+hurts with Gray, and it fails in the Adirondack lakes with Gray + GATEWAy
+because, without them, the registries hold their planktonic crustaceans in
+one study each. κ, the shrinkage of the classes, the covariate of the size
+of the web in the decay and the priors make no difference that the
+systems can tell. The decay is needed. Ten partners do slightly better than
+five with every registry, and one does worse. The largest differences come
+from the starting level of the matching, whose best value depends on the
+registry: class with Gray, order with Gray + GATEWAy, family with Gray +
+GloBI.
+
+## Sixteenth phase: the bundled calibrations with 13 systems (version 0.7.0, phase 3; `data-raw/`)
+
+The three bundled calibrations were fitted again with the rule of 0.6.0,
+kept after the fifteenth phase, and 73 validation webs: the 13 of Gray
+(Tuesday Lake included, as in 0.6.0; 13 and 50 left out together) and the
+50 Adirondack lakes and the 10 Taieri streams of GATEWAy, each set left out
+together, every system weighing as one web (14 systems in all). The priors
+and the draws are those of 0.6.0 (4 chains of 4000 draws after 2000 of
+warm-up, seed 2026); since 0.7.0 each chain has its own seed, so the draws
+differ from those of 0.6.0 even where the data do not. Every model
+converged (R-hat at most 1.008, effective sample sizes at least 2462).
+
+Probabilities in a new system (of the classes, for a diet profile that
+records the type of the resource in every study) and coefficients, with
+0.6.0 (13 validation webs) and 0.7.0 (73):
+
+| | Gray 0.6.0 | Gray 0.7.0 | Gray + GATEWAy 0.6.0 | Gray + GATEWAy 0.7.0 | Gray + GloBI 0.6.0 | Gray + GloBI 0.7.0 |
+|---|---:|---:|---:|---:|---:|---:|
+| P(link), exact | 0.502 | 0.520 | 0.535 | 0.545 | 0.683 | 0.683 |
+| P(link), genus | 0.497 | 0.514 | 0.531 | 0.540 | 0.681 | 0.681 |
+| P(link), subfamily | 0.378 | 0.392 | 0.426 | 0.430 | 0.601 | 0.577 |
+| P(link), family | 0.369 | 0.384 | 0.422 | 0.426 | 0.593 | 0.565 |
+| P(link), order | 0.333 | 0.334 | 0.398 | 0.381 | 0.592 | 0.565 |
+| P(link), class | 0.332 | 0.333 | 0.396 | 0.380 | 0.589 | 0.560 |
+| P(link), generic | 0.668 | 0.689 | 0.569 | 0.568 | 0.520 | 0.648 |
+| σ of the webs (classes) | 1.539 | 1.453 | 1.283 | 1.233 | 1.338 | 1.288 |
+| Profile (links) | 0.482 | 0.837 | 1.185 | 1.241 | 2.722 | 2.675 |
+| σ of the webs (decay) | 0.947 | 0.979 | 0.868 | 0.819 | 0.684 | 0.614 |
+| Profile (decay) | 0.920 | 1.516 | 1.507 | 1.739 | 2.563 | 2.547 |
+| Size weight, links (estimated) | 1.268 | 1.235 | 1.188 | 1.199 | 0.667 | 0.732 |
+| Size weight, decay (estimated) | 0.168 | 0.109 | 0.198 | 0.177 | 0.143 | 0.221 |
+| Validation webs | 13 | 73 | 13 | 73 | 13 | 73 |
+
+- The probabilities of the classes changed little with Gray and Gray +
+  GATEWAy (by at most 0.021). With Gray + GloBI the classes from subfamily
+  to class lost 0.024 to 0.029, and the generic class rose from 0.52 to
+  0.65: its links now come from 19 webs (the lakes and the streams hold
+  generic nodes too) instead of 3; with Gray + GATEWAy, from 12. The spread
+  of the webs went down slightly with every registry (σ of the classes by
+  0.05 to 0.09 on the logit scale).
+- The coefficient of the diet profiles grew with Gray (from 0.48 to 0.84
+  for the inferred links and from 0.92 to 1.52 for the pairs of the decay)
+  and slightly with Gray + GATEWAy, and stayed with Gray + GloBI, where it
+  was already the largest.
+- The decay changed most with the larger registries: a resource in the
+  family of a recorded resource adds less on the logit scale (from 1.19 to
+  0.67 with Gray + GATEWAy and from 1.36 to 0.70 with Gray + GloBI), and,
+  with Gray + GloBI, consumers whose closest relatives with records share
+  only their class, only their phylum or nothing lose much less (−1.47,
+  −1.97 and −2.47, against −2.31, −3.50 and −4.72). The probabilities
+  of the decay in a new system (web of 50 nodes) range from 0.085 to 0.599
+  with Gray (0.079 to 0.552 in 0.6.0), from 0.062 to 0.388 with Gray +
+  GATEWAy (0.049 to 0.496) and from 0.102 to 0.546 with Gray + GloBI (0.264
+  to 0.574).
+- The estimated weights of the size term changed little (for the inferred
+  links, 1.24, 1.20 and 0.73; for the pairs of the decay, 0.11, 0.18 and
+  0.22).
+
 ## Sampling
 
 | Check | Result |
@@ -1342,7 +1805,7 @@ project, which is not distributed.
 ## R packages cited
 
 Amador Crespo P, Rico A (2026). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.6.0.
+Trophic Interactions. R package version 0.7.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Bates D, Mächler M, Bolker B, Walker S (2015). Fitting linear mixed-effects

@@ -47,9 +47,13 @@
 #'   0), `n_missed` (recorded links not inferred), `expected_background`
 #'   (links expected among the pairs not inferred; 0 without the decay),
 #'   `brier`, `p_reference`, `brier_reference`, `skill`, `tss`, `precision`
-#'   and `recall`;
+#'   and `recall` (with the weights of the validation, also its `weight` and
+#'   its `system`, the studies left out with it);
 #' * `summary`: one row with the number of webs and the mean of each score
-#'   over webs (`brier_se`: its standard error);
+#'   over webs (`brier_se`: its standard error); with the weights of the
+#'   validation (`weights` of [validate_rule()]), the means are weighted,
+#'   `n_systems` is the number of systems and `brier_se` is the standard
+#'   error over the systems (each the weighted mean of its webs);
 #' * `probabilities`: the probability of each class used for each web (in a
 #'   new system; with the profiles in the probabilities, for a consumer whose
 #'   diet profile records the type of the resource in every study);
@@ -72,13 +76,14 @@
 #' inferred costs 1. Lower is better. `brier_reference` is the score of a null
 #' model that gives every pair the same probability, `p_reference`: the mean
 #' connectance (recorded links over pairs evaluated) of the webs of the other
-#' systems. `skill`
+#' systems (weighted, with the weights of the validation). `skill`
 #' is \eqn{1 - B_w / B_{ref}}{1 - B / B_ref} (higher is better; positive when
 #' the rule beats the null model). `tss` is the true skill statistic of the deterministic
 #' metaweb (all inferred links present), recall minus false-positive rate, as
 #' used by Gray et al. (2015, section 2.3, p. 15). The other studies of the
 #' system of each web are left out of both the registry (in
-#' [validate_rule()]) and the refit.
+#' [validate_rule()]) and the refit; the webs of the same system share one
+#' refit.
 #'
 #' @references
 #' Gray C, Figueroa DH, Hudson LN, Ma A, Perkins D, Woodward G (2015).
@@ -130,25 +135,49 @@ score_rule <- function(validation, method = "bayes", monotone = TRUE, prior_sd =
     X <- count_covariates(x, fit_model, fit_centre)
     lapply(stats::setNames(colnames(X), colnames(X)), function(k) X[, k])
   }
+  # the fits of the models without the studies left out with a web, shared by
+  # the webs of the same system
+  cache <- new.env(parent = emptyenv())
+  fits_without <- function(out_ids) {
+    key <- paste(sort(out_ids, method = "radix"), collapse = "\r")
+    if (!is.null(cache[[key]])) return(cache[[key]])
+    train <- fit_counts[!fit_counts$study_id %in% out_ids, , drop = FALSE]
+    fit <- NULL
+    if (nrow(train) && sum(train$predicted) > 0) {
+      fit <- if (method == "ml") {
+        fit_calibration(train, quadrature, monotone = monotone, size_model = fit_model)
+      } else {
+        fit_calibration_bayes(train, prior_sd, prior_sigma, as.integer(n_chains),
+                              as.integer(n_iter), as.integer(n_warmup), quadrature, seed = NULL,
+                              monotone = monotone, thin = 10L, size_model = fit_model)
+      }
+    }
+    fd <- NULL
+    if (!is.null(decay)) {
+      train_d <- fit_decay_counts[!fit_decay_counts$study_id %in% out_ids, , drop = FALSE]
+      if (nrow(train_d) && sum(train_d$pairs) > 0) {
+        fd <- fit_decay(train_d, method = method, prior_sd = prior_sd, prior_sigma = prior_sigma,
+                        n_chains = as.integer(n_chains), n_iter = as.integer(n_iter),
+                        n_warmup = as.integer(n_warmup), quadrature = quadrature,
+                        thin = 2L, size_model = fit_model)
+      }
+    }
+    cache[[key]] <- list(fit = fit, fd = fd)
+    cache[[key]]
+  }
   run <- function() {
     rows <- lapply(seq_len(nrow(webs)), function(k) {
       w <- webs[k, ]
       out_ids <- strsplit(w$left_out, ", ", fixed = TRUE)[[1]]
-      train <- fit_counts[!fit_counts$study_id %in% out_ids, , drop = FALSE]
       test <- counts[counts$study_id == w$study_id, , drop = FALSE]
       if (!quiet) message(sprintf("Scoring web %s (%d/%d)", w$study_id, k, nrow(webs)))
-      fit <- NULL
-      if (nrow(train) && sum(train$predicted) > 0) {
-        fit <- if (method == "ml") {
-          fit_calibration(train, quadrature, monotone = monotone, size_model = fit_model)
-        } else {
-          fit_calibration_bayes(train, prior_sd, prior_sigma, as.integer(n_chains),
-                                as.integer(n_iter), as.integer(n_warmup), quadrature, seed = NULL,
-                                monotone = monotone, thin = 10L, size_model = fit_model)
-        }
-        p <- stats::setNames(fit$coefficients$p_new, fit$coefficients$evidence_class)
+      fits <- fits_without(out_ids)
+      fit <- fits$fit
+      fd <- fits$fd
+      p <- if (is.null(fit)) {
+        numeric(0)
       } else {
-        p <- numeric(0)
+        stats::setNames(fit$coefficients$p_new, fit$coefficients$evidence_class)
       }
       p_test <- if (!is.null(fit) && (fixed || length(fit$theta) > nrow(fit$coefficients) + 1L)) {
         class_rows_probability(fit, test$evidence_class, row_covariates(test, fit$size_centre))
@@ -159,15 +188,9 @@ score_rule <- function(validation, method = "bayes", monotone = TRUE, prior_sd =
       }
       # pairs not inferred: probability of the decay model fitted to the other systems
       background <- NULL
-      fd <- NULL
       if (!is.null(decay)) {
         background <- decay[decay$study_id == w$study_id, , drop = FALSE]
-        train_d <- fit_decay_counts[!fit_decay_counts$study_id %in% out_ids, , drop = FALSE]
-        background$p <- if (nrow(background) && nrow(train_d) && sum(train_d$pairs) > 0) {
-          fd <- fit_decay(train_d, method = method, prior_sd = prior_sd, prior_sigma = prior_sigma,
-                          n_chains = as.integer(n_chains), n_iter = as.integer(n_iter),
-                          n_warmup = as.integer(n_warmup), quadrature = quadrature,
-                          thin = 2L, size_model = fit_model)
+        background$p <- if (nrow(background) && !is.null(fd)) {
           pb <- decay_p_new_of(fd, background, n_nodes = w$n_nodes,
                                cov = row_covariates(background, fd$size_centre))
           if (fixed) {
@@ -180,7 +203,11 @@ score_rule <- function(validation, method = "bayes", monotone = TRUE, prior_sd =
         }
       }
       others <- webs[!webs$study_id %in% out_ids, , drop = FALSE]
-      p_ref <- if (nrow(others)) mean(others$n_recorded / others$n_pairs) else NA_real_
+      p_ref <- if (nrow(others)) {
+        weighted_mean(others$n_recorded / others$n_pairs, others$weight)
+      } else {
+        NA_real_
+      }
       coef_of <- function(x) if (is.null(x)) NA_real_ else x$estimate
       side_of <- function(side) {
         if (is.null(fd)) return(NULL)
@@ -213,6 +240,10 @@ score_rule <- function(validation, method = "bayes", monotone = TRUE, prior_sd =
   res <- if (is.null(seed)) run() else withr::with_seed(seed, run())
   out <- cbind(webs[c("study_id", "left_out", "n_pairs", "n_recorded", "n_predicted",
                       "n_predicted_observed")], res$score)
+  if (!is.null(webs$weight)) {
+    out$weight <- webs$weight
+    out$system <- system_ids(webs$left_out)
+  }
   structure(
     list(webs = out, summary = score_summary(out), probabilities = res$p,
          profile = res$profile, predation = res$predation, size = res$size,
@@ -263,19 +294,49 @@ web_brier <- function(test, p, n_pairs, n_recorded, n_predicted, n_predicted_obs
 }
 
 score_summary <- function(x) {
-  data.frame(n_webs = nrow(x), brier = mean(x$brier),
-             brier_se = stats::sd(x$brier) / sqrt(nrow(x)), skill = mean(x$skill),
-             tss = mean(x$tss), precision = mean(x$precision, na.rm = TRUE),
-             recall = mean(x$recall, na.rm = TRUE), n_predicted = sum(x$n_predicted),
-             n_uncalibrated = sum(x$n_uncalibrated), n_missed = sum(x$n_missed),
-             expected_background = sum(x$expected_background))
+  if (is.null(x$weight)) {
+    return(data.frame(n_webs = nrow(x), brier = mean(x$brier),
+                      brier_se = stats::sd(x$brier) / sqrt(nrow(x)), skill = mean(x$skill),
+                      tss = mean(x$tss), precision = mean(x$precision, na.rm = TRUE),
+                      recall = mean(x$recall, na.rm = TRUE), n_predicted = sum(x$n_predicted),
+                      n_uncalibrated = sum(x$n_uncalibrated), n_missed = sum(x$n_missed),
+                      expected_background = sum(x$expected_background)))
+  }
+  # with weights: weighted means over the webs, and the standard error over
+  # the systems, each the weighted mean of its webs
+  wt <- x$weight
+  by_system <- system_means(x$brier, wt, x$system)
+  data.frame(n_webs = nrow(x), n_systems = length(by_system),
+             brier = weighted_mean(x$brier, wt),
+             brier_se = stats::sd(by_system) / sqrt(length(by_system)),
+             skill = weighted_mean(x$skill, wt), tss = weighted_mean(x$tss, wt),
+             precision = weighted_mean(x$precision, wt), recall = weighted_mean(x$recall, wt),
+             n_predicted = sum(x$n_predicted), n_uncalibrated = sum(x$n_uncalibrated),
+             n_missed = sum(x$n_missed), expected_background = sum(x$expected_background))
+}
+
+# Mean of `x` weighted by `w` (every value 1 when `w` is NULL), without the
+# missing values.
+weighted_mean <- function(x, w = NULL) {
+  if (is.null(w)) w <- rep(1, length(x))
+  ok <- !is.na(x)
+  if (!any(ok)) return(NA_real_)
+  sum(w[ok] * x[ok]) / sum(w[ok])
+}
+
+# Weighted mean of `x` within each system (`system`), in the order of their
+# first appearance.
+system_means <- function(x, w, system) {
+  ids <- unique(system)
+  vapply(ids, function(s) weighted_mean(x[system == s], w[system == s]), numeric(1))
 }
 
 #' @export
 print.bwebs_score <- function(x, ...) {
   s <- x$summary
-  cat(sprintf("<bwebs_score> %s, %d webs left out by system\n",
-              rule_label(x$settings$rule), s$n_webs))
+  cat(sprintf("<bwebs_score> %s, %d webs left out by system%s\n",
+              rule_label(x$settings$rule), s$n_webs,
+              if (is.null(s$n_systems)) "" else sprintf(" (%d systems, weighted)", s$n_systems)))
   cat(sprintf("  Brier %.4f (se %.4f); skill %.3f; TSS %.3f; precision %.2f; recall %.2f\n",
               s$brier, s$brier_se, s$skill, s$tss, s$precision, s$recall))
   if (isTRUE(x$settings$decay)) {
@@ -357,7 +418,7 @@ candidate_rules <- function(...) {
 #' * `table`: one row per rule, from the lowest mean Brier score, with the
 #'   settings of the rule, the mean scores over webs, `brier_diff` (difference
 #'   from the best rule) and `brier_diff_se` (its standard error, from the
-#'   differences web by web);
+#'   differences web by web or, with `weights`, system by system);
 #' * `scores`, `validations`: the [score_rule()] and [validate_rule()]
 #'   results of every rule (pass a validation to [calibrate_links()] to
 #'   calibrate that rule without validating it again);
@@ -371,7 +432,8 @@ candidate_rules <- function(...) {
 #'                      rules = rules, seed = 1)
 #' cmp
 compare_rules <- function(registry, sources, groups = NULL, rules = candidate_rules(),
-                          train_registries = NULL, exclusions = NULL, ..., quiet = FALSE) {
+                          train_registries = NULL, exclusions = NULL, weights = NULL, ...,
+                          quiet = FALSE) {
   if (!is.list(rules) || !length(rules) || is.null(names(rules)) || anyNA(names(rules)) ||
       any(names(rules) == "") || anyDuplicated(names(rules)) ||
       !all(vapply(rules, inherits, logical(1), "bwebs_rule"))) {
@@ -384,7 +446,7 @@ compare_rules <- function(registry, sources, groups = NULL, rules = candidate_ru
     if (!quiet) message(sprintf("Rule %s (%d/%d)", nm, k, length(rules)))
     validations[[nm]] <- validate_rule(registry, sources = sources, groups = groups,
                                        rule = rules[[k]], train_registries = train_registries,
-                                       exclusions = exclusions, quiet = TRUE)
+                                       exclusions = exclusions, weights = weights, quiet = TRUE)
     scores[[nm]] <- score_rule(validations[[nm]], ...)
   }
   tab <- do.call(rbind, lapply(names(rules), function(nm) {
@@ -398,7 +460,9 @@ compare_rules <- function(registry, sources, groups = NULL, rules = candidate_ru
   b_best <- scores[[best]]$webs$brier
   tab$brier_diff <- tab$brier - min(tab$brier)
   tab$brier_diff_se <- vapply(tab$rule, function(nm) {
-    d <- scores[[nm]]$webs$brier - b_best
+    sw <- scores[[nm]]$webs
+    d <- sw$brier - b_best
+    if (!is.null(sw$weight)) d <- system_means(d, sw$weight, sw$system)
     stats::sd(d) / sqrt(length(d))
   }, numeric(1))
   tab <- tab[order(tab$brier, method = "radix"), ]
@@ -574,7 +638,11 @@ score_metaweb <- function(metaweb, calibration, observed, nodes = NULL, uncalibr
   n_obs <- nrow(obs)
   brier <- sum((pairs$p - pairs$observed)^2) / n_pairs
   cw <- calibration$webs
-  p_ref <- if (!is.null(cw$n_pairs) && nrow(cw)) mean(cw$n_recorded / cw$n_pairs) else NA_real_
+  p_ref <- if (!is.null(cw$n_pairs) && nrow(cw)) {
+    weighted_mean(cw$n_recorded / cw$n_pairs, cw$weight)
+  } else {
+    NA_real_
+  }
   ref <- (n_obs * (1 - p_ref)^2 + (n_pairs - n_obs) * p_ref^2) / n_pairs
   n_pred <- nrow(e)
   n_po <- sum(e_obs)

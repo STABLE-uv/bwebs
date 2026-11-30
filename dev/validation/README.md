@@ -40,6 +40,13 @@ order. The times are those of a laptop with two cores (Ubuntu, R 4.3).
 | 26 | `size_structure_tuesday.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder>` (structure of the webs inferred for Tuesday Lake with fixed and estimated weights of the size term, against the observed webs) | step 16 (`size_gateway.rds`, read by `size_calibration.R`) | `size_structure_tuesday.rds` | ~5 min |
 | 27 | `defaults_validation.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> gray`, `... gray_gateway`, `... gray_globi`, then `... merge` (the defaults of 0.6.0 together, against those of 0.5.0 and each change alone; masses of `validation_masses.R`) | steps 3 and 16 | `defaults_validation.rds` | ~8, ~9 and ~21 min |
 | 28 | `data-raw/gray2015_calibration.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder>`, `data-raw/gray2015_gateway_calibration.R` with the same files and `data-raw/gray2015_globi_calibration.R <globi_registry.rds>` with them (the bundled calibrations with the defaults of 0.6.0 and, with the masses of the taxa of the validation webs, the models of the size term) | steps 3, 20 and 27 | `data/gray2015_calibration.rda`, `data/gray2015_gateway_calibration.rda`, `data/gray2015_globi_calibration.rda` | ~100 min each (three at a time on two cores) |
+| 29 | `gateway_external.R <GATEWAy csv> <globi_registry.rds>` (version 0.6.0 as it is on the freshwater webs of GATEWAy that are not validation webs: the 50 Adirondack lakes and the 10 streams of the Taieri, each system out of the registries; version 0.7.0) | steps 20 and 28 (`dev/gateway/gateway_taxonomy.csv`, the bundled calibrations) | `gateway_external.rds` | ~9 min |
+| 30 | `systems_validation.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> gray`, `... gray_gateway`, `... gray_globi`, then `... merge` (the defaults of 0.6.0 and of 0.5.0 with 13 systems: the 12 webs of Gray and the Adirondack lakes and Taieri streams of GATEWAy, each system weighing as one web; Tuesday Lake as the final test; version 0.7.0; the setup is in `systems_setup.R`) | steps 16, 20 and 27 | `systems_validation.rds` | ~23, ~24 and ~45 min |
+| 31 | `systems_selection.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> <registry> <set> [<variants>] [<folder>]`, then `... merge` (variants of the defaults of 0.6.0 with the 13 systems; sets `profiles`, `kappa` and `levels`; the variants that were run are listed in `dev/validation/results.md`, fifteenth phase; with a folder, the validations are kept there for steps 32 to 34) | step 30 | `systems_selection_<registry>_<set>.rds`, `systems_selection.rds` | ~10–15 min per variant (~30–40 with Gray + GloBI) |
+| 32 | `systems_diagnostics.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> <folder> gray_gateway adirondack` (the diet profiles in the Adirondack lakes) | step 31 (the profiles set with a folder) | `systems_diagnostics_gray_gateway_adirondack.rds` | ~10 min |
+| 33 | `systems_decay.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> <folder> gray_gateway` (the decay with and without the size of the web, and without the decay) | step 31 | `systems_decay_gray_gateway.rds` | ~30 min |
+| 34 | `systems_priors.R <folder> gray_gateway` (the priors of the calibration, by the modes of the posterior) | step 31 | `systems_priors_gray_gateway.rds` | 1 min |
+| 35 | `data-raw/gray2015_calibration.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder>`, `data-raw/gray2015_gateway_calibration.R` with the same files and `data-raw/gray2015_globi_calibration.R <globi_registry.rds>` with them (the bundled calibrations with the 13 webs of Gray and the Adirondack lakes and Taieri streams of GATEWAy, each system weighing as one web, `validation_systems.R`; version 0.7.0) | steps 28 and 30 | `data/gray2015_calibration.rda`, `data/gray2015_gateway_calibration.rda`, `data/gray2015_globi_calibration.rda` | ~2.7, ~2.8 and ~3.6 h with two cores (`cores = 2`) |
 
 The validation scripts of steps 4 to 16 fit the free classes of evidence
 (`monotone = FALSE`), the model of those phases; the scripts of `data-raw/`
@@ -67,7 +74,7 @@ coefficients of the size term (`size_model`).
 ## R packages cited
 
 Amador Crespo P, Rico A (2026). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.6.0.
+Trophic Interactions. R package version 0.7.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Bates D, Mächler M, Bolker B, Walker S (2015). Fitting linear mixed-effects

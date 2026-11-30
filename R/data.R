@@ -49,24 +49,50 @@
 #' ordered classes of evidence) of [gray2015] with the default
 #' [matching_rule()] (predators by their diet profiles and the profiles in
 #' the probabilities, since version 0.6.0), including the model of the
-#' taxonomic decay of the pairs not inferred (`decay`), and the 13 validation
-#' webs marked in [gray2015_sources]; Tuesday Lake (study 12) was kept apart
-#' only while the rule was chosen and tested ([gray2015_rule_comparison]).
-#' Studies 13 and 50 are left out together (`groups`): 62% of the links of
-#' study 13 are also recorded in study 50 (see [shared_studies()]), so they
-#' describe the same system, and when each was left out alone the other
-#' predicted it. Use it with [sample_metawebs()] for metawebs built with the
-#' same rule from the same registry; to test a method on Tuesday Lake,
-#' calibrate it without study 12.
+#' taxonomic decay of the pairs not inferred (`decay`). Validation webs: the
+#' 13 marked in [gray2015_sources] (Tuesday Lake, study 12, was kept apart
+#' only while the rule was chosen and tested, [gray2015_rule_comparison])
+#' and, since version 0.7.0, the 50 Adirondack lakes of Havens (1992) and
+#' the 10 streams of the Taieri of Townsend et al. (1998), rebuilt from
+#' their records in [gateway] while the metawebs are built from [gray2015]
+#' alone. Studies 13 and 50 are left out together (`groups`): 62% of the
+#' links of study 13 are also recorded in study 50 (see [shared_studies()]),
+#' so they describe the same system, and when each was left out alone the
+#' other predicted it; the lakes and the streams are left out together too.
+#' Each of these systems weighs as one web (`validate_rule(weights =
+#' "systems")`), so that the 50 lakes do not outweigh the other systems. In
+#' the copies of the registries used to rebuild the validation webs,
+#' detritus, macrophytes, mosses and terrestrial invertebrates have the same
+#' name in every study. Use it with [sample_metawebs()] for metawebs built
+#' with the same rule from the same registry; to test a method on Tuesday
+#' Lake, calibrate it without study 12.
 #'
 #' With the body masses of the taxa of the validation webs (from GATEWAy,
-#' Brose et al. 2005 and *cheddar*; not included, only the counts by mass
-#' ratio are), it also holds the models fitted with the weights of the size
-#' term estimated (`size_estimated`), which [sample_metawebs()] uses by
-#' default with masses (`size_weights`).
+#' Brose et al. 2005 and *cheddar*, Hudson et al. 2013; not included, only
+#' the counts by mass ratio are), it also holds the models fitted with the
+#' weights of the size term estimated (`size_estimated`), which
+#' [sample_metawebs()] uses by default with masses (`size_weights`).
 #'
 #' @format An object of class `bwebs_calibration` (see [calibrate_links()]).
 #' @source `data-raw/gray2015_calibration.R`.
+#' @references
+#' Brose U, Cushing L, Berlow EL, Jonsson T, Banasek-Richter C, Bersier LF,
+#' Blanchard JL, Brey T, Carpenter SR, Cattin Blandenier MF, et al. (2005).
+#' Body sizes of consumers and their resources. *Ecology*, 86(9), 2545.
+#' \doi{10.1890/05-0379}
+#'
+#' Havens K (1992). Scale and structure in natural food webs. *Science*,
+#' 257(5073), 1107--1109. \doi{10.1126/science.257.5073.1107}
+#'
+#' Hudson LN, Emerson R, Jenkins GB, Layer K, Ledger ME, Pichler DE, Thompson
+#' MSA, O'Gorman EJ, Woodward G, Reuman DC (2013). *Cheddar*: analysis and
+#' visualisation of ecological communities in R. *Methods in Ecology and
+#' Evolution*, 4(1), 99--104. \doi{10.1111/2041-210X.12005}
+#'
+#' Townsend CR, Thompson RM, McIntosh AR, Kilroy C, Edwards E, Scarsbrook MR
+#' (1998). Disturbance, resource supply, and food-web architecture in
+#' streams. *Ecology Letters*, 1, 200--209.
+#' \doi{10.1046/j.1461-0248.1998.00039.x}
 "gray2015_calibration"
 
 #' Calibration of link probabilities for Gray et al. (2015) and GloBI
@@ -76,13 +102,18 @@
 #' Global Biotic Interactions (GloBI),
 #' with the default [matching_rule()] (every registry at every level, the
 #' taxonomic decay of the pairs not inferred, predators by their diet
-#' profiles and the profiles in the probabilities) and the 13 validation
-#' webs marked in [gray2015_sources]. Studies 13 and 50 are left
-#' out together, and when each web is rebuilt the GloBI studies holding at
-#' least 10% of its links are left out too (copies of the web in other
-#' compilations; for Tuesday Lake, study 12, also the GloBI studies that copy
-#' it). Use it with [sample_metawebs()] for metawebs built with the same rule
-#' from [gray2015] combined with GloBI records downloaded with
+#' profiles and the profiles in the probabilities). Validation webs: the 13
+#' marked in [gray2015_sources] and, since version 0.7.0, the 50 Adirondack
+#' lakes and the 10 streams of the Taieri of [gateway] (rebuilt from their
+#' records in [gateway]; the metawebs are built from Gray and GloBI), each
+#' set left out together and weighing as one web, as in
+#' [gray2015_calibration]. Studies 13 and 50 are left out together, and when
+#' each web is rebuilt the GloBI studies holding at least 10% of its links
+#' are left out too (copies of the web in other compilations; for Tuesday
+#' Lake, study 12, also the GloBI studies that copy it; for the lakes and
+#' the streams, those that hold 10% of the links of a lake or a stream or of
+#' all of them). Use it with [sample_metawebs()] for metawebs built with the
+#' same rule from [gray2015] combined with GloBI records downloaded with
 #' [fetch_globi()] and converted with [globi_to_registry()] (consumers
 #' queried by name, genus and family, as here).
 #'
@@ -94,13 +125,23 @@
 #' are.
 #'
 #' With the body masses of the taxa of the validation webs (from GATEWAy,
-#' Brose et al. 2005 and *cheddar*; not included, only the counts by mass
-#' ratio are), it also holds the models fitted with the weights of the size
-#' term estimated (`size_estimated`), which [sample_metawebs()] uses by
-#' default with masses (`size_weights`).
+#' Brose et al. 2005 and *cheddar*, Hudson et al. 2013; not included, only
+#' the counts by mass ratio are), it also holds the models fitted with the
+#' weights of the size term estimated (`size_estimated`), which
+#' [sample_metawebs()] uses by default with masses (`size_weights`).
 #'
 #' @format An object of class `bwebs_calibration` (see [calibrate_links()]).
 #' @source `data-raw/gray2015_globi_calibration.R`.
+#' @references
+#' Brose U, Cushing L, Berlow EL, Jonsson T, Banasek-Richter C, Bersier LF,
+#' Blanchard JL, Brey T, Carpenter SR, Cattin Blandenier MF, et al. (2005).
+#' Body sizes of consumers and their resources. *Ecology*, 86(9), 2545.
+#' \doi{10.1890/05-0379}
+#'
+#' Hudson LN, Emerson R, Jenkins GB, Layer K, Ledger ME, Pichler DE, Thompson
+#' MSA, O'Gorman EJ, Woodward G, Reuman DC (2013). *Cheddar*: analysis and
+#' visualisation of ecological communities in R. *Methods in Ecology and
+#' Evolution*, 4(1), 99--104. \doi{10.1111/2041-210X.12005}
 "gray2015_globi_calibration"
 
 #' Example community
@@ -394,29 +435,46 @@ NULL
 #' ordered classes of evidence) of [gray2015] combined with [gateway], with
 #' the default [matching_rule()] (every registry at every level, the
 #' taxonomic decay of the pairs not inferred, predators by their diet
-#' profiles and the profiles in the probabilities) and the 13 validation
-#' webs marked in [gray2015_sources].
+#' profiles and the profiles in the probabilities). Validation webs: the 13
+#' marked in [gray2015_sources] and, since version 0.7.0, the 50 Adirondack
+#' lakes and the 10 streams of the Taieri of [gateway], each set left out
+#' together and weighing as one web, as in [gray2015_calibration].
 #' Studies 13 and 50 are left out together, and when each web is rebuilt the
 #' webs of GATEWAy that copy it are left out too (those holding at least 10%
-#' of its links, alone or pooled by publication). In the cross-validation of
-#' the 12 webs other than Tuesday Lake, Gray + GATEWAy had a Brier score of
-#' 0.2052, against 0.2093 with the Gray registry alone and 0.1971 with Gray
-#' + GloBI (free classes of evidence; GloBI cannot be bundled; adding
-#' GATEWAy to Gray + GloBI gave 0.2013), and with the ordered classes of
-#' this calibration 0.2044, against 0.2104 and 0.1978. Fitted again in
-#' version 0.6.0, after the correction of three homonyms of [gateway] (in the
-#' same cross-validation, 0.2086 before the correction and 0.2061 after it),
-#' and with the defaults of 0.6.0 (with the masses of the 12 webs and
-#' maximum likelihood, 0.1947 against 0.2014 with those of 0.5.0). Use it
+#' of its links, alone or pooled by publication; no web copies the lakes or
+#' the streams). In the cross-validation of the 12 webs other than Tuesday
+#' Lake, Gray + GATEWAy had a Brier score of 0.2052, against 0.2093 with the
+#' Gray registry alone and 0.1971 with Gray + GloBI (free classes of
+#' evidence; GloBI cannot be bundled; adding GATEWAy to Gray + GloBI gave
+#' 0.2013), and with the ordered classes of this calibration 0.2044, against
+#' 0.2104 and 0.1978. Fitted again in version 0.6.0, after the correction of
+#' three homonyms of [gateway] (in the same cross-validation, 0.2086 before
+#' the correction and 0.2061 after it), and with the defaults of 0.6.0 (with
+#' the masses of the 12 webs and maximum likelihood, 0.1947 against 0.2014
+#' with those of 0.5.0). In the cross-validation of the 13 systems of
+#' version 0.7.0 (the 12 webs, 13 and 50 together, and the lakes and the
+#' streams, with the fixed weights of the size term), the defaults of 0.6.0
+#' scored 0.1874 with Gray + GATEWAy against 0.1949 with those of 0.5.0,
+#' 0.1974 with the Gray registry alone and 0.1888 with Gray + GloBI. Use it
 #' with [sample_metawebs()] or [link_probabilities()] for metawebs built
 #' with the same rule from `combine_registries(gray2015, gateway)`.
 #'
 #' With the body masses of the taxa of the validation webs (from GATEWAy,
-#' Brose et al. 2005 and *cheddar*; not included, only the counts by mass
-#' ratio are), it also holds the models fitted with the weights of the size
-#' term estimated (`size_estimated`), which [sample_metawebs()] uses by
-#' default with masses (`size_weights`).
+#' Brose et al. 2005 and *cheddar*, Hudson et al. 2013; not included, only
+#' the counts by mass ratio are), it also holds the models fitted with the
+#' weights of the size term estimated (`size_estimated`), which
+#' [sample_metawebs()] uses by default with masses (`size_weights`).
 #'
 #' @format An object of class `bwebs_calibration` (see [calibrate_links()]).
 #' @source `data-raw/gray2015_gateway_calibration.R`.
+#' @references
+#' Brose U, Cushing L, Berlow EL, Jonsson T, Banasek-Richter C, Bersier LF,
+#' Blanchard JL, Brey T, Carpenter SR, Cattin Blandenier MF, et al. (2005).
+#' Body sizes of consumers and their resources. *Ecology*, 86(9), 2545.
+#' \doi{10.1890/05-0379}
+#'
+#' Hudson LN, Emerson R, Jenkins GB, Layer K, Ledger ME, Pichler DE, Thompson
+#' MSA, O'Gorman EJ, Woodward G, Reuman DC (2013). *Cheddar*: analysis and
+#' visualisation of ecological communities in R. *Methods in Ecology and
+#' Evolution*, 4(1), 99--104. \doi{10.1111/2041-210X.12005}
 "gray2015_gateway_calibration"

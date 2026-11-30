@@ -300,19 +300,21 @@ diet_profiles <- function(registry, nodes = NULL, kappa = 2, manual_profiles = N
 
 # Profiles from validated input (used by diet_profiles() and, for the
 # predators of the matching, by metaweb_core()).
-profiles_core <- function(registry, nd, kappa, manual, types, thresholds, warn = TRUE) {
+profiles_core <- function(registry, nd, kappa, manual, types, thresholds, warn = TRUE,
+                          root = FALSE) {
   keep <- !is.na(types)
   rec <- registry[keep, , drop = FALSE]
   rec$type <- types[keep]
   rownames(rec) <- NULL
-  tree <- profile_tree(rec, kappa)
+  tree <- profile_tree(rec, kappa, root)
   taxa <- tree
+  attr(taxa, "root") <- NULL
   taxa$category <- diet_category(as.matrix(taxa[diet_types]), thresholds)
   taxa$key <- NULL
   taxa$parent_key <- NULL
   out_nodes <- NULL
   if (!is.null(nd)) {
-    out_nodes <- node_profiles(nd, rec, tree, kappa, thresholds)
+    out_nodes <- node_profiles(nd, rec, tree, kappa, thresholds, root)
     if (!is.null(manual)) {
       out_nodes <- apply_manual_profiles(out_nodes, nd, manual, thresholds, warn = warn)
     }
@@ -333,6 +335,7 @@ profiles_core <- function(registry, nd, kappa, manual, types, thresholds, warn =
 # parent (the classes, and the taxa whose records have no coarser rank), each
 # weighing n / (n + kappa) with n studies, as the members of a taxon.
 root_profile <- function(tree, kappa) {
+  if (!is.null(attr(tree, "root"))) return(attr(tree, "root"))
   top <- which(is.na(tree$parent_key))
   if (!length(top)) {
     return(stats::setNames(rep(NA_real_, length(profile_columns)), profile_columns))
@@ -346,7 +349,8 @@ root_profile <- function(tree, kappa) {
 rule_profiles <- function(nodes, registry, rule, warn = TRUE) {
   manual <- if (is.null(rule$manual_profiles)) NULL else check_manual_profiles(rule$manual_profiles)
   profiles_core(registry, profile_nodes(nodes), rule$profile_kappa, manual,
-                classify_resources(registry), c(1 / 3, 2 / 3), warn = warn)
+                classify_resources(registry), c(1 / 3, 2 / 3), warn = warn,
+                root = isTRUE(rule$profile_root))
 }
 
 # Predators of the matching from the diet profiles (matching_rule(
@@ -481,7 +485,7 @@ credibility <- function(n, kappa) {
 
 # Taxonomic tree of the consumers of the typed records `rec` and the profile
 # of every taxon: a data frame with the key of the taxon and of its parent.
-profile_tree <- function(rec, kappa) {
+profile_tree <- function(rec, kappa, root = FALSE) {
   ranks <- rank_cols
   nr <- length(ranks)
   n <- nrow(rec)
@@ -573,8 +577,22 @@ profile_tree <- function(rec, kappa) {
     }
     raw[rows, ] <- num / den
   }
+  # profile of a consumer without records: the mixture of the taxa without a
+  # parent (the classes, and the taxa whose records have no coarser rank),
+  # each weighing n / (n + kappa), as the members of a taxon; with `root`,
+  # those taxa are shrunk towards it as the others towards their parents
+  top <- which(is.na(pk))
+  root_values <- stats::setNames(rep(NA_real_, length(profile_columns)), profile_columns)
+  if (length(top)) {
+    zt <- credibility(tx$n_studies[top], kappa)
+    root_values <- colSums(zt * raw[top, , drop = FALSE]) / sum(zt)
+  }
   # shrinkage towards the parents, from the coarsest rank down
   final <- raw
+  if (root && kappa > 0 && length(top)) {
+    final[top, ] <- zt * raw[top, , drop = FALSE] +
+      (1 - zt) * matrix(root_values, length(top), length(profile_columns), byrow = TRUE)
+  }
   for (i in rev(seq_len(nr))) {
     rows <- which(tx$rank == ranks[i] & !is.na(pk))
     if (!length(rows) || kappa == 0) next
@@ -589,6 +607,7 @@ profile_tree <- function(rec, kappa) {
   out <- cbind(out, as.data.frame(final))
   for (t in diet_types) out[[paste0("raw_", t)]] <- raw[, t]
   rownames(out) <- NULL
+  attr(out, "root") <- root_values
   out
 }
 
@@ -605,14 +624,14 @@ pooled_profiles <- function(rec, keys) {
 }
 
 # Profile of every consumer node (see diet_profiles()).
-node_profiles <- function(nd, rec, tree, kappa, thresholds) {
+node_profiles <- function(nd, rec, tree, kappa, thresholds, root = FALSE) {
   n <- nrow(nd)
   rx <- registry_index(rec)
   trees <- list("all" = tree)
   get_tree <- function(stage) {
     if (is.null(trees[[stage]])) {
       ok <- is.na(rec$con_stage) | rec$con_stage == stage
-      trees[[stage]] <<- profile_tree(rec[ok, , drop = FALSE], kappa)
+      trees[[stage]] <<- profile_tree(rec[ok, , drop = FALSE], kappa, root)
     }
     trees[[stage]]
   }
@@ -680,6 +699,9 @@ node_profiles <- function(nd, rec, tree, kappa, thresholds) {
       if (!is.na(t_row) && kappa > 0) {
         z <- credibility(ex$n, kappa)
         v <- z * v + (1 - z) * unlist(tr[t_row, profile_columns])
+      } else if (root && kappa > 0 && !anyNA(attr(tr, "root"))) {
+        z <- credibility(ex$n, kappa)
+        v <- z * v + (1 - z) * attr(tr, "root")[profile_columns]
       }
       vals[k, ] <- v
       level[k] <- "exact"

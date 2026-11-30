@@ -238,6 +238,14 @@ independently of their diets; Tuesday Lake (section 5) is a check.
 `matching_rule(decay = FALSE)` gives these pairs probability 0, as in
 WebBuilder.
 
+Since version 0.7.0 the bundled calibrations also use as validation webs
+the 50 Adirondack lakes of Havens (1992) and the 10 streams of the Taieri
+of Townsend et al. (1998), from GATEWAy (`gateway`). Each set describes one
+kind of system sampled in one way, so it is left out together and weighs
+as one web (`validate_rule(weights = "systems")`): the marginal likelihood
+of each web, with its effect integrated, is raised to its weight, 1/50 for
+a lake and 1/10 for a stream, so that the 14 systems count alike.
+
 Which studies count as whole communities is a scientific decision. The
 bundled calibration uses a provisional set (`gray2015_sources$validation`);
 to use another one, validate and calibrate again (a few minutes):
@@ -325,6 +333,19 @@ Gray registry from 0.209 to 0.205, but raised that of Gray + GloBI from
 0.197 to 0.201. Gray + GloBI is therefore the best combination, and Gray +
 GATEWAy the best one that the package can include
 (`gray2015_gateway_calibration`; GloBI records cannot be redistributed).
+
+In version 0.7.0 the selection was repeated with 13 systems: the 12 webs
+other than Tuesday Lake (13 and 50 together) and the lakes and the streams
+of GATEWAy, each system weighing as one web (`dev/validation/results.md`,
+fourteenth and fifteenth phases). The defaults still did better than those
+of 0.5.0 with Gray + GATEWAy and slightly with Gray, and tied with Gray +
+GloBI; no change of the profiles, of their shrinkage, of the decay or of
+the priors did better with every registry. The best starting level,
+however, depends on the registry: class with Gray alone, order with Gray +
+GATEWAy and family with Gray + GloBI; the larger the registry, the less the
+matching should generalise. The default stays at family; with a registry
+of their own, users can compare starting levels on their validation webs
+with `compare_rules()`.
 
 ## 5. An independent test: Tuesday Lake
 
@@ -726,9 +747,9 @@ draws2 <- sample_metawebs(mw2, gray2015_globi_calibration, n_draws = 100, seed =
 ```
 
 `gray2015_globi_calibration` is the calibration of the default rule with the
-Gray registry combined with GloBI (13 validation webs, with the GloBI copies
-of each web left out when it was rebuilt), the best combination of the
-cross-validation (section 4):
+Gray registry combined with GloBI (the 73 validation webs of section 3,
+with the GloBI copies of each web left out when it was rebuilt), the best
+combination of the cross-validation (section 4):
 
 ```{r}
 gray2015_globi_calibration
@@ -793,7 +814,7 @@ Abundances and Body Sizes. R package version 0.7.0.
 <https://github.com/STABLE-uv/bmassa>
 
 Amador Crespo P, Rico A (2026b). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.6.0.
+Trophic Interactions. R package version 0.7.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
@@ -841,6 +862,9 @@ the dots: an automated method for constructing food webs from compendia of
 published interactions. *Food Webs*, 5, 11–20.
 <https://doi.org/10.1016/j.fooweb.2015.09.001>
 
+Havens K (1992). Scale and structure in natural food webs. *Science*, 257,
+1107–1109. <https://doi.org/10.1126/science.257.5073.1107>
+
 Hudson LN, Emerson R, Jenkins GB, Layer K, Ledger ME, Pichler DE, Thompson
 MSA, O'Gorman EJ, Woodward G, Reuman DC (2013). *Cheddar*: analysis and
 visualisation of ecological communities in R. *Methods in Ecology and
@@ -859,6 +883,10 @@ Research*, 36, 1–84. <https://doi.org/10.1016/S0065-2504(05)36001-6>
 Polazzo F, Hermann M, Crettaz-Minaglia M, Rico A (2023). Impacts of extreme
 climatic events on trophic network complexity and multidimensional
 stability. *Ecology*, 104, e3951. <https://doi.org/10.1002/ecy.3951>
+
+Townsend CR, Thompson RM, McIntosh AR, Kilroy C, Edwards E, Scarsbrook MR
+(1998). Disturbance, resource supply, and food-web architecture in streams.
+*Ecology Letters*, 1, 200–209. <https://doi.org/10.1046/j.1461-0248.1998.00039.x>
 
 Vanni MJ, McIntyre PB (2016). Predicting nutrient excretion of aquatic
 animals with metabolic ecology and ecological stoichiometry: a global

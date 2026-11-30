@@ -8,8 +8,9 @@
 # of each class, after giving the phyla the names of the GBIF backbone, which
 # Tuesday Lake and default_generic_groups() use (Ochrophyta for diatoms and
 # chrysophytes, Myzozoa for dinoflagellates...). Classes of the registries or
-# of Tuesday Lake that are missing in GloBI are added by hand. The class
-# names are those of default_taxonomy_fixes().
+# of Tuesday Lake that are missing in GloBI are added by hand (version 0.7.0:
+# Cyanobacteriia and Klebsormidiophyceae, classes of the GBIF backbone in the
+# taxonomy of GATEWAy). The class names are those of default_taxonomy_fixes().
 #
 # Run from the package root:
 #   Rscript data-raw/class_phylum.R <globi_raw.rds>
@@ -41,9 +42,10 @@ tab <- tab[!duplicated(tab$class), c("class", "phylum")]
 # Classes of the registries and of Tuesday Lake that are not in the GloBI paths
 by_hand <- c(
   Acantharia = "Radiozoa", Adenophorea = "Nematoda", Anopla = "Nemertea",
-  Dicotyledones = "Tracheophyta", Eustigmatophyceae = "Ochrophyta",
-  Glomeromycetes = "Glomeromycota", Isokontae = "Chlorophyta", Nuda = "Ctenophora",
-  Pennatae = "Ochrophyta", Polythalamea = "Foraminifera", Priapulomorpha = "Priapulida",
+  Cyanobacteriia = "Cyanobacteria", Dicotyledones = "Tracheophyta",
+  Eustigmatophyceae = "Ochrophyta", Glomeromycetes = "Glomeromycota", Isokontae = "Chlorophyta",
+  Klebsormidiophyceae = "Charophyta", Nuda = "Ctenophora", Pennatae = "Ochrophyta",
+  Polythalamea = "Foraminifera", Priapulomorpha = "Priapulida",
   Pyramimonadophyceae = "Chlorophyta", Raphidophyceae = "Ochrophyta",
   Synurophyceae = "Ochrophyta"
 )

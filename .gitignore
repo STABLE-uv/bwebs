@@ -42,6 +42,7 @@ dev/validation/*
 !dev/validation/defaults_validation.R
 !dev/validation/evidence_amount.R
 !dev/validation/example_system.R
+!dev/validation/gateway_external.R
 !dev/validation/predators_profile.R
 !dev/validation/profile_fluxes_tuesday.R
 !dev/validation/profile_prior.R
@@ -56,9 +57,16 @@ dev/validation/*
 !dev/validation/size_sources.R
 !dev/validation/size_structure_tuesday.R
 !dev/validation/source_sensitivity.R
+!dev/validation/systems_decay.R
+!dev/validation/systems_diagnostics.R
+!dev/validation/systems_priors.R
+!dev/validation/systems_selection.R
+!dev/validation/systems_setup.R
+!dev/validation/systems_validation.R
 !dev/validation/tuesday_lake.R
 !dev/validation/validation_groups.R
 !dev/validation/validation_masses.R
+!dev/validation/validation_systems.R
 !dev/validation/web_coverage.R
 !dev/validation/README.md
 !dev/validation/results.md

@@ -1,6 +1,6 @@
 Package: bwebs
 Title: Bayesian Food Webs from Compiled Trophic Interactions
-Version: 0.6.0
+Version: 0.7.0
 Authors@R: c(
     person("Pablo", "Amador Crespo", email = "pamadorc@gmail.com",
            role = c("aut", "cre", "cph"),
@@ -43,6 +43,7 @@ Depends:
     R (>= 3.6.0)
 Imports:
     MASS,
+    parallel,
     stats,
     utils,
     withr

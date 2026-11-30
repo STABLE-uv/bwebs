@@ -416,44 +416,54 @@ decay_webs <- function(counts, size_model = NULL, centre = NULL) {
     d <- counts[r, , drop = FALSE]
     list(cl = match(d$consumer_level, decay_consumer_levels),
          rg = decay_resource_group(match(d$resource_level, decay_levels)), g = d$generic,
-         y = d$observed, m = d$pairs,
+         y = d$observed, m = d$pairs, wt = if (is.null(d$weight)) 1 else d$weight[1L],
          z = if (is.null(d$web_nodes)) 0 else decay_web_size(d$web_nodes[1L]),
          x = col("profile", r), a = col("predation", r), s = col("size_term", r))
   })
   names(out) <- ids
   attr(out, "centre") <- attr(X, "centre")
+  attr(out, "stack") <- stack_decay(out)
   out
+}
+
+# The rows of the webs of decay_webs() stacked web by web, as stack_cells(),
+# with the size of each web repeated on its rows.
+stack_decay <- function(webs) {
+  n <- vapply(webs, function(w) length(w$y), integer(1))
+  pick <- function(f, fill) {
+    unlist(lapply(webs, function(w) {
+      k <- length(w$y)
+      if (!k) return(fill)
+      v <- w[[f]]
+      if (length(v) == 1L) rep(v, k) else v
+    }), use.names = FALSE)
+  }
+  list(web = rep.int(seq_along(webs), pmax(n, 1L)), ends = cumsum(pmax(n, 1L)),
+       n_webs = length(webs), cl = pick("cl", 1L), rg = pick("rg", 1L), g = pick("g", 0), y = pick("y", 0),
+       m = pick("m", 0), z = pick("z", 0), x = pick("x", 0), a = pick("a", 0),
+       s = pick("s", 0), wt = vapply(webs, function(w) if (is.null(w$wt)) 1 else w$wt,
+                                      numeric(1)))
 }
 
 # Marginal log likelihood of the decay model (up to the binomial
 # coefficients), with the web effects integrated by adaptive Gauss-Hermite
-# quadrature as in marginal_loglik(), and its gradient with respect to theta.
+# quadrature as in marginal_loglik() (each web with its weight), and its
+# gradient with respect to theta.
 decay_marginal <- function(theta, webs, gh, gradient = FALSE) {
   K <- length(theta)
   sigma <- web_sigma(theta[[K]])
-  lw <- log(gh$w) + gh$x^2
-  total <- 0
+  st <- attr(webs, "stack")
+  if (is.null(st)) st <- stack_decay(webs)
+  ed <- decay_linear(theta, st$cl, st$rg, st$g, st$z, st$x, design = gradient, s = st$s,
+                     a = st$a)
+  if (!gradient) return(stacked_marginal(ed, st, sigma, gh))
+  r <- stacked_marginal(ed$eta, st, sigma, gh, gradient = TRUE)
+  d_eta <- rowSums((st$y - st$m * stats::plogis(r$E)) * r$om[st$web, , drop = FALSE])
   grad <- numeric(K)
-  for (w in webs) {
-    ed <- decay_linear(theta, w$cl, w$rg, w$g, w$z, w$x, design = gradient, s = w$s, a = w$a)
-    eta <- if (gradient) ed$eta else ed
-    md <- web_mode(eta, sigma, w$y, w$m)
-    s <- 1 / sqrt(-md$curvature)
-    u <- md$u + sqrt(2) * s * gh$x
-    E <- outer(eta, u, "+")
-    g <- colSums(w$y * E - w$m * softplus(E)) - u^2 / (2 * sigma^2)
-    a <- lw + g
-    amax <- max(a)
-    total <- total + log(sqrt(2) * s) - log(sqrt(2 * pi) * sigma) + amax + log(sum(exp(a - amax)))
-    if (gradient) {
-      om <- exp(a - amax)
-      om <- om / sum(om)
-      d_eta <- drop((w$y - w$m * stats::plogis(E)) %*% om)
-      grad[-K] <- grad[-K] + drop(crossprod(ed$D, d_eta))
-      grad[K] <- grad[K] + sum(om * (u^2 / sigma^2 - 1))
-    }
-  }
-  if (gradient) attr(total, "gradient") <- grad
+  grad[-K] <- drop(crossprod(ed$D, st$wt[st$web] * d_eta))
+  grad[K] <- sum(st$wt * rowSums(r$om * (r$U^2 / sigma^2 - 1)))
+  total <- r$total
+  attr(total, "gradient") <- grad
   total
 }
 
@@ -469,7 +479,8 @@ decay_marginal <- function(theta, webs, gh, gradient = FALSE) {
 # evenly spaced.
 fit_decay <- function(counts, method = "bayes", prior_sd = 1.5, prior_sigma = 2.5,
                       n_chains = 4L, n_iter = 2000L, n_warmup = 1000L, quadrature = 20L,
-                      seed = NULL, max_draws = 4000L, thin = 20L, size_model = NULL) {
+                      seed = NULL, max_draws = 4000L, thin = 20L, size_model = NULL,
+                      cores = 1L) {
   if (!nrow(counts) || sum(counts$pairs) == 0) {
     abort_input("No pair without an inferred link in the validation webs: nothing to fit.")
   }
@@ -541,15 +552,12 @@ fit_decay <- function(counts, method = "bayes", prior_sd = 1.5, prior_sigma = 2.
     if (any(!is.finite(V0)) || inherits(tryCatch(chol(V0), error = function(e) e), "error")) {
       V0 <- diag(0.05, K)
     }
-    run <- function() {
-      lapply(seq_len(n_chains), function(k) {
-        init <- inside + drop(crossprod(chol(V0), stats::rnorm(K))) * 0.5
-        init[steps] <- abs(init[steps])
-        init <- pmin(pmax(init, lower), upper)
-        metropolis_reflect(init, V0, n_iter, n_warmup, lp, reflect = steps, thin = thin)
-      })
-    }
-    chains <- if (is.null(seed)) run() else withr::with_seed(seed, run())
+    chains <- run_chains(n_chains, seed, cores, function(k) {
+      init <- inside + drop(crossprod(chol(V0), stats::rnorm(K))) * 0.5
+      init[steps] <- abs(init[steps])
+      init <- pmin(pmax(init, lower), upper)
+      metropolis_reflect(init, V0, n_iter, n_warmup, lp, reflect = steps, thin = thin)
+    })
     arr <- array(NA_real_, c(n_iter, n_chains, K), dimnames = list(NULL, NULL, pn))
     for (k in seq_len(n_chains)) arr[, k, ] <- chains[[k]]$draws
     draws <- matrix(arr, n_iter * n_chains, K, dimnames = list(NULL, pn))

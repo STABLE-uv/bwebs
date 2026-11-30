@@ -18,30 +18,46 @@ The Bayesian calibration (\code{\link[=calibrate_links]{calibrate_links()}}, 4 c
 ordered classes of evidence) of \link{gray2015} combined with \link{gateway}, with
 the default \code{\link[=matching_rule]{matching_rule()}} (every registry at every level, the
 taxonomic decay of the pairs not inferred, predators by their diet
-profiles and the profiles in the probabilities) and the 13 validation
-webs marked in \link{gray2015_sources}.
+profiles and the profiles in the probabilities). Validation webs: the 13
+marked in \link{gray2015_sources} and, since version 0.7.0, the 50 Adirondack
+lakes and the 10 streams of the Taieri of \link{gateway}, each set left out
+together and weighing as one web, as in \link{gray2015_calibration}.
 Studies 13 and 50 are left out together, and when each web is rebuilt the
 webs of GATEWAy that copy it are left out too (those holding at least 10\%
-of its links, alone or pooled by publication). In the cross-validation of
-the 12 webs other than Tuesday Lake, Gray + GATEWAy had a Brier score of
-0.2052, against 0.2093 with the Gray registry alone and 0.1971 with Gray
-\itemize{
-\item GloBI (free classes of evidence; GloBI cannot be bundled; adding
-GATEWAy to Gray + GloBI gave 0.2013), and with the ordered classes of
-this calibration 0.2044, against 0.2104 and 0.1978. Fitted again in
-version 0.6.0, after the correction of three homonyms of \link{gateway} (in the
-same cross-validation, 0.2086 before the correction and 0.2061 after it),
-and with the defaults of 0.6.0 (with the masses of the 12 webs and
-maximum likelihood, 0.1947 against 0.2014 with those of 0.5.0). Use it
+of its links, alone or pooled by publication; no web copies the lakes or
+the streams). In the cross-validation of the 12 webs other than Tuesday
+Lake, Gray + GATEWAy had a Brier score of 0.2052, against 0.2093 with the
+Gray registry alone and 0.1971 with Gray + GloBI (free classes of
+evidence; GloBI cannot be bundled; adding GATEWAy to Gray + GloBI gave
+0.2013), and with the ordered classes of this calibration 0.2044, against
+0.2104 and 0.1978. Fitted again in version 0.6.0, after the correction of
+three homonyms of \link{gateway} (in the same cross-validation, 0.2086 before
+the correction and 0.2061 after it), and with the defaults of 0.6.0 (with
+the masses of the 12 webs and maximum likelihood, 0.1947 against 0.2014
+with those of 0.5.0). In the cross-validation of the 13 systems of
+version 0.7.0 (the 12 webs, 13 and 50 together, and the lakes and the
+streams, with the fixed weights of the size term), the defaults of 0.6.0
+scored 0.1874 with Gray + GATEWAy against 0.1949 with those of 0.5.0,
+0.1974 with the Gray registry alone and 0.1888 with Gray + GloBI. Use it
 with \code{\link[=sample_metawebs]{sample_metawebs()}} or \code{\link[=link_probabilities]{link_probabilities()}} for metawebs built
 with the same rule from \code{combine_registries(gray2015, gateway)}.
 }
-}
 \details{
 With the body masses of the taxa of the validation webs (from GATEWAy,
-Brose et al. 2005 and \emph{cheddar}; not included, only the counts by mass
-ratio are), it also holds the models fitted with the weights of the size
-term estimated (\code{size_estimated}), which \code{\link[=sample_metawebs]{sample_metawebs()}} uses by
-default with masses (\code{size_weights}).
+Brose et al. 2005 and \emph{cheddar}, Hudson et al. 2013; not included, only
+the counts by mass ratio are), it also holds the models fitted with the
+weights of the size term estimated (\code{size_estimated}), which
+\code{\link[=sample_metawebs]{sample_metawebs()}} uses by default with masses (\code{size_weights}).
+}
+\references{
+Brose U, Cushing L, Berlow EL, Jonsson T, Banasek-Richter C, Bersier LF,
+Blanchard JL, Brey T, Carpenter SR, Cattin Blandenier MF, et al. (2005).
+Body sizes of consumers and their resources. \emph{Ecology}, 86(9), 2545.
+\doi{10.1890/05-0379}
+
+Hudson LN, Emerson R, Jenkins GB, Layer K, Ledger ME, Pichler DE, Thompson
+MSA, O'Gorman EJ, Woodward G, Reuman DC (2013). \emph{Cheddar}: analysis and
+visualisation of ecological communities in R. \emph{Methods in Ecology and
+Evolution}, 4(1), 99--104. \doi{10.1111/2041-210X.12005}
 }
 \keyword{datasets}

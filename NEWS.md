@@ -1,3 +1,65 @@
+# bwebs 0.7.0
+
+## Changes that alter results
+
+* The bundled calibrations are fitted again with 73 validation webs in 14
+  systems: the 13 of Gray et al. (2015), Tuesday Lake included as in 0.6.0,
+  and, from GATEWAy, the 50 Adirondack lakes of Havens (1992) and the 10
+  streams of the Taieri of Townsend et al. (1998), each set left out
+  together and weighing as one web (`validate_rule(weights = "systems")`).
+  Their rule is still that of 0.6.0: in the cross-validation of 13 systems
+  no change of it did better with every registry
+  (`dev/validation/results.md`, fourteenth to sixteenth phases). The
+  probabilities of the classes of evidence in a new system change little
+  (by at most 0.03; the generic class of Gray + GloBI, now with data from
+  19 webs, from 0.52 to 0.65), the coefficients of the diet profiles grow
+  with Gray (from 0.48 to 0.84 for the inferred links and from 0.92 to 1.52
+  for the pairs of the decay), and with Gray + GATEWAy and Gray + GloBI the
+  decay depends less on the relatives of the consumer and of the resource.
+
+## New features
+
+* `validate_rule(weights = )` gives the validation webs weights, so that
+  many webs of one system (such as the lakes of one compilation) do not
+  outweigh the other systems: `"systems"` makes the webs left out together
+  (`groups`) weigh as one web, or the weights are given by study.
+  `calibrate_links()` raises the marginal likelihood of each web (its effect
+  integrated) to its weight in the models of the classes and of the decay
+  and weights the predation pairs in the centre of the size term;
+  `score_rule()`, `compare_rules()` and `score_metaweb()` weight the mean
+  connectance of the null model, and `score_rule()` and `compare_rules()`
+  weight their means and give their standard errors over the systems.
+* `calibrate_links(cores = )` samples the chains of the Bayesian fits at
+  the same time, in forked processes (*parallel*; R Core Team 2024); on
+  Windows the chains run one after another. With the 73 validation webs of
+  the bundled calibrations, two cores halve the time of the sampling.
+
+## Data
+
+* `gateway`: four names of the streams of the Taieri without a
+  classification are classified ("Tiphobiosis sp.", "Unknown orthoclad",
+  "Scirtid broad" and "Blue-green algae"; 138 records), and the internal
+  table of the phylum of each class has two classes of the GBIF backbone
+  (Cyanobacteriia, Klebsormidiophyceae).
+
+## Changes
+
+* `score_rule()` fits the models once for the webs of the same system (they
+  have the same training data). With maximum likelihood the scores do not
+  change; with Bayesian fits and a seed, the scores of webs after the first
+  web of a group change slightly from 0.6.0 (only the random draws).
+* `calibrate_links()` evaluates the marginal likelihoods of all the
+  validation webs at once instead of one web after another: with the 72
+  webs of the selection of this version, the models of the classes and of
+  the decay are about 2.5 times faster. The likelihoods agree with those of
+  0.6.0 to machine precision.
+* Each chain of the Bayesian fits starts from its own seed (`seed`,
+  `seed + 1`, ...; without a seed, seeds drawn from the current random
+  stream), so that the draws do not depend on `cores`. With a seed, the
+  draws of `calibrate_links()` and the Bayesian scores of `score_rule()` and
+  `compare_rules()` change from 0.6.0 (only the random draws, not the
+  models).
+
 # bwebs 0.6.0
 
 ## Changes that alter results

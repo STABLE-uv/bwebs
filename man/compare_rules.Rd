@@ -11,6 +11,7 @@ compare_rules(
   rules = candidate_rules(),
   train_registries = NULL,
   exclusions = NULL,
+  weights = NULL,
   ...,
   quiet = FALSE
 )
@@ -46,6 +47,16 @@ such as the result of \code{\link[=shared_studies]{shared_studies()}}: studies l
 registry when \code{web} is rebuilt, in addition to the studies of its group
 (for example copies of that web in other compilations).}
 
+\item{weights}{\code{NULL} (default: every validation web weighs 1),
+\code{"systems"} (each system weighs as one web: the \eqn{n} validation webs
+left out together, see \code{groups}, weigh \eqn{1/n} each) or positive
+numbers named by validation study (1 for the webs not named). The
+weights enter the likelihoods of \code{\link[=calibrate_links]{calibrate_links()}} (the marginal
+likelihood of each web, its effect integrated, raised to its weight) and
+the means of \code{\link[=score_rule]{score_rule()}} and \code{\link[=compare_rules]{compare_rules()}}, so that many webs of
+one system, such as lakes of the same compilation, do not outweigh the
+other systems.}
+
 \item{...}{Passed to \code{\link[=score_rule]{score_rule()}}.}
 
 \item{quiet}{If \code{FALSE}, report progress with messages.}
@@ -56,7 +67,7 @@ An object of class \code{bwebs_comparison}, a list with
 \item \code{table}: one row per rule, from the lowest mean Brier score, with the
 settings of the rule, the mean scores over webs, \code{brier_diff} (difference
 from the best rule) and \code{brier_diff_se} (its standard error, from the
-differences web by web);
+differences web by web or, with \code{weights}, system by system);
 \item \code{scores}, \code{validations}: the \code{\link[=score_rule]{score_rule()}} and \code{\link[=validate_rule]{validate_rule()}}
 results of every rule (pass a validation to \code{\link[=calibrate_links]{calibrate_links()}} to
 calibrate that rule without validating it again);

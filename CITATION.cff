@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use bwebs, please cite it as below."
 type: software
 title: "bwebs: Bayesian Food Webs from Compiled Trophic Interactions"
-version: 0.6.0
+version: 0.7.0
 license: MIT
 repository-code: "https://github.com/STABLE-uv/bwebs"
 authors:

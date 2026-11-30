@@ -31,11 +31,14 @@
 #'
 #' @param x A [validate_rule()] result, or a registry in the format of
 #'   [as_registry()]; with a registry, [validate_rule()] is run first with
-#'   `sources`, `groups`, `rule` and `masses`.
-#' @param sources,groups,rule,predation,masses Passed to [validate_rule()]
-#'   when `x` is a registry; with a validation they are taken from it and
-#'   must not be given. The calibration only applies to metawebs built with
-#'   the same rule.
+#'   `sources`, `groups`, `rule`, `predation`, `masses` and `weights`.
+#' @param sources,groups,rule,predation,masses,weights Passed to
+#'   [validate_rule()] when `x` is a registry; with a validation they are
+#'   taken from it and must not be given. The calibration only applies to
+#'   metawebs built with the same rule. With `weights`, the marginal
+#'   likelihood of each validation web (its effect integrated) is raised to
+#'   its weight in both models, and so are the predation pairs in the centre
+#'   of the size term.
 #' @param size_model With the masses of the validation webs, the curve of the
 #'   size term (a size model such as [size_model], whose curves by kind of
 #'   predator are used when it has them) whose weights are estimated in
@@ -59,7 +62,15 @@
 #'   approximation).
 #' @param seed `NULL` (default) to use the current random number stream, or a
 #'   number (`method = "bayes"`). When given, the result is reproducible and
-#'   the global random number stream is restored afterwards.
+#'   the global random number stream is restored afterwards. Each chain
+#'   starts from its own seed (`seed`, `seed + 1`, ...; without a seed, seeds
+#'   drawn from the current stream), so the result does not depend on
+#'   `cores`.
+#' @param cores Number of chains sampled at the same time, in forked
+#'   processes ([parallel::mclapply()]; `method = "bayes"`). On Windows the
+#'   chains always run one after another. With many validation webs (such as
+#'   the 73 of the bundled calibrations) the sampling takes hours, and two
+#'   to four cores divide that time.
 #' @param quiet If `FALSE`, report progress with messages.
 #'
 #' @return An object of class `bwebs_calibration`, a list with
@@ -274,15 +285,16 @@
 #' cal <- calibrate_links(v, seed = 1)
 #' cal
 calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
-                            predation = FALSE, masses = NULL, size_model = NULL,
+                            predation = FALSE, masses = NULL, weights = NULL, size_model = NULL,
                             method = "bayes", monotone = TRUE, prior_sd = 1.5,
                             prior_sigma = 2.5, n_chains = 4L, n_iter = 2000L, n_warmup = 1000L,
-                            quadrature = 20L, seed = NULL, quiet = FALSE) {
+                            quadrature = 20L, seed = NULL, cores = 1L, quiet = FALSE) {
   if (inherits(x, "bwebs_validation")) {
     if (!missing(sources) || !is.null(groups) || !missing(rule) || !missing(predation) ||
-        !is.null(masses)) {
-      abort_input(paste("`sources`, `groups`, `rule`, `predation` and `masses` are taken from",
-                        "the validation; do not give them with a validate_rule() result."))
+        !is.null(masses) || !is.null(weights)) {
+      abort_input(paste("`sources`, `groups`, `rule`, `predation`, `masses` and `weights` are",
+                        "taken from the validation; do not give them with a validate_rule()",
+                        "result."))
     }
     validation <- x
   } else {
@@ -290,7 +302,8 @@ calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
       abort_input("`sources` must be a character vector of study identifiers (study_id).")
     }
     validation <- validate_rule(x, sources = sources, groups = groups, rule = rule,
-                                predation = predation, masses = masses, quiet = quiet)
+                                predation = predation, masses = masses, weights = weights,
+                                quiet = quiet)
   }
   sized <- !is.null(validation$counts$log_mass_ratio)
   if (sized) {
@@ -308,13 +321,14 @@ calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
   check_number(n_warmup, lower = 0)
   check_number(quadrature, lower = 1)
   check_number(seed, allow_null = TRUE)
+  check_number(cores, lower = 1)
   check_flag(quiet)
   fit_one <- function(v, size_model) {
     calibration_fit(v, size_model = size_model, method = method, monotone = monotone,
                     prior_sd = prior_sd, prior_sigma = prior_sigma,
                     n_chains = as.integer(n_chains), n_iter = as.integer(n_iter),
                     n_warmup = as.integer(n_warmup), quadrature = quadrature, seed = seed,
-                    quiet = quiet)
+                    quiet = quiet, cores = as.integer(cores))
   }
   if (!sized) return(fit_one(validation, NULL))
   # with masses: the models without the size term, fitted to the counts summed
@@ -331,7 +345,7 @@ calibrate_links <- function(x, sources, groups = NULL, rule = matching_rule(),
 # with `size_model` (for a validation with the masses of its taxa), both with
 # the weight of the size term.
 calibration_fit <- function(validation, size_model, method, monotone, prior_sd, prior_sigma,
-                            n_chains, n_iter, n_warmup, quadrature, seed, quiet) {
+                            n_chains, n_iter, n_warmup, quadrature, seed, quiet, cores = 1L) {
   sized <- !is.null(size_model)
   fit <- if (method == "ml") {
     fit_calibration(validation$counts, quadrature, monotone = monotone, size_model = size_model)
@@ -340,7 +354,7 @@ calibration_fit <- function(validation, size_model, method, monotone, prior_sd, 
     fit_calibration_bayes(validation$counts, prior_sd = prior_sd, prior_sigma = prior_sigma,
                           n_chains = n_chains, n_iter = n_iter, n_warmup = n_warmup,
                           quadrature = quadrature, seed = seed, monotone = monotone,
-                          size_model = size_model)
+                          size_model = size_model, cores = cores)
   }
   webs <- validation$webs
   webs$web_effect <- fit$web_effect[match(webs$study_id, names(fit$web_effect))]
@@ -350,7 +364,7 @@ calibration_fit <- function(validation, size_model, method, monotone, prior_sd, 
     fd <- fit_decay(validation$decay, method = method, prior_sd = prior_sd,
                     prior_sigma = prior_sigma, n_chains = n_chains, n_iter = n_iter,
                     n_warmup = n_warmup, quadrature = quadrature, seed = seed,
-                    size_model = size_model)
+                    size_model = size_model, cores = cores)
     dc <- validation$decay
     dw <- data.frame(study_id = webs$study_id, stringsAsFactors = FALSE)
     dw$pairs <- vapply(dw$study_id, function(w) sum(dc$pairs[dc$study_id == w]), numeric(1))
@@ -370,7 +384,7 @@ calibration_fit <- function(validation, size_model, method, monotone, prior_sd, 
       theta = fit$theta, vcov = fit$vcov, draws = fit$draws, counts = validation$counts,
       webs = webs, decay = decay, size_estimated = NULL,
       settings = list(rule = s$rule, sources = s$sources, groups = s$groups,
-                      exclusions = s$exclusions,
+                      exclusions = s$exclusions, weights = s$weights,
                       registries = s$registries, n_records = s$n_records,
                       method = method, monotone = monotone, quadrature = as.integer(quadrature),
                       prior = if (method == "bayes") list(prior_sd = prior_sd, prior_sigma = prior_sigma),
@@ -445,14 +459,24 @@ count_matrices <- function(counts, size_model = NULL, centre = NULL) {
   M[as.integer(rownames(ms))] <- ms[, 1L]
   X <- count_covariates(counts, size_model, centre)
   covs <- colnames(X)
+  wt <- web_weights_of(counts, webs)
   cells <- lapply(seq_along(webs), function(w) {
     r <- which(wi == w & counts$predicted > 0)
     r <- r[do.call(order, c(list(ci[r]), lapply(covs, function(k) X[r, k]),
                             list(method = "radix")))]
-    list(ci = ci[r], X = X[r, , drop = FALSE], y = counts$observed[r], m = counts$predicted[r])
+    list(ci = ci[r], X = X[r, , drop = FALSE], y = counts$observed[r], m = counts$predicted[r],
+         wt = wt[[w]])
   })
+  attr(cells, "stack") <- stack_cells(cells, length(covs))
   list(Y = Y, M = M, classes = classes, webs = webs, cells = cells, covariates = covs,
-       profile = "profile" %in% covs, size_centre = attr(X, "centre"))
+       profile = "profile" %in% covs, size_centre = attr(X, "centre"), weights = wt)
+}
+
+# Weight of each web (`webs`) of a table of counts: its column `weight`
+# (validate_rule(weights = )), constant within a web, or 1 without it.
+web_weights_of <- function(counts, webs) {
+  if (is.null(counts$weight)) return(rep(1, length(webs)))
+  unname(counts$weight[match(webs, counts$study_id)])
 }
 
 # Covariates of the rows of a table of counts (of the classes or of the
@@ -477,6 +501,7 @@ count_covariates <- function(counts, size_model = NULL, centre = NULL) {
     g <- size_effect(size_model, counts$log_mass_ratio[ok], counts$predator[ok])
     if (is.null(centre)) {
       n <- if (!is.null(counts$predicted)) counts$predicted[ok] else counts$pairs[ok]
+      if (!is.null(counts$weight)) n <- n * counts$weight[ok]
       centre <- if (sum(n) > 0) sum(g * n) / sum(n) else 0
     }
     X[ok, "size_term"] <- g - centre
@@ -500,11 +525,12 @@ covariate_names <- function(covariates) {
   covariates
 }
 
-# Sum of the log binomial coefficients of the counts (a constant of the
-# likelihood).
+# Sum of the log binomial coefficients of the counts, each web with its
+# weight (a constant of the likelihood).
 cells_lchoose <- function(cm) {
-  if (!length(cm$covariates)) return(sum(lchoose(cm$M, cm$Y)))
-  sum(vapply(cm$cells, function(w) sum(lchoose(w$m, w$y)), numeric(1)))
+  wt <- if (is.null(cm$weights)) rep(1, nrow(cm$M)) else cm$weights
+  if (!length(cm$covariates)) return(sum(rowSums(lchoose(cm$M, cm$Y)) * wt))
+  sum(vapply(cm$cells, function(w) w$wt * sum(lchoose(w$m, w$y)), numeric(1)))
 }
 
 # Coefficient `name` of a covariate ("profile", "predation", "size_term"): estimate,
@@ -728,10 +754,10 @@ fit_calibration_monotone <- function(counts, quadrature, size_model = NULL) {
 # draw kept); the draws are returned as class coefficients.
 fit_calibration_bayes <- function(counts, prior_sd, prior_sigma, n_chains, n_iter, n_warmup,
                                   quadrature, seed, monotone = FALSE, thin = 10L,
-                                  size_model = NULL) {
+                                  size_model = NULL, cores = 1L) {
   if (monotone) {
     return(fit_calibration_bayes_monotone(counts, prior_sd, prior_sigma, n_chains, n_iter,
-                                          n_warmup, quadrature, seed, thin, size_model))
+                                          n_warmup, quadrature, seed, thin, size_model, cores))
   }
   cm <- count_matrices(counts, size_model)
   Y <- cm$Y
@@ -756,13 +782,10 @@ fit_calibration_bayes <- function(counts, prior_sd, prior_sigma, n_chains, n_ite
   H <- stats::optimHess(mode, function(t) -lp(t))
   info_pd <- tryCatch({ chol(H); TRUE }, error = function(e) FALSE)
   V0 <- if (info_pd) solve(H) else diag(0.05, P)
-  run <- function() {
-    lapply(seq_len(n_chains), function(k) {
-      init <- mode + drop(crossprod(chol(V0), stats::rnorm(P)))
-      metropolis_chain(init, V0, n_iter, n_warmup, lp)
-    })
-  }
-  chains <- if (is.null(seed)) run() else withr::with_seed(seed, run())
+  chains <- run_chains(n_chains, seed, cores, function(k) {
+    init <- mode + drop(crossprod(chol(V0), stats::rnorm(P)))
+    metropolis_chain(init, V0, n_iter, n_warmup, lp)
+  })
   arr <- array(NA_real_, c(n_iter, n_chains, P), dimnames = list(NULL, NULL, pnames))
   for (k in seq_len(n_chains)) arr[, k, ] <- chains[[k]]$draws
   draws <- matrix(aperm(arr, c(1, 2, 3)), n_iter * n_chains, P,
@@ -798,7 +821,7 @@ fit_calibration_bayes <- function(counts, prior_sd, prior_sigma, n_chains, n_ite
 
 fit_calibration_bayes_monotone <- function(counts, prior_sd, prior_sigma, n_chains, n_iter,
                                            n_warmup, quadrature, seed, thin = 10L,
-                                           size_model = NULL) {
+                                           size_model = NULL, cores = 1L) {
   cm <- count_matrices(counts, size_model)
   Y <- cm$Y
   M <- cm$M
@@ -837,15 +860,12 @@ fit_calibration_bayes_monotone <- function(counts, prior_sd, prior_sigma, n_chai
   if (any(!is.finite(V0)) || inherits(tryCatch(chol(V0), error = function(e) e), "error")) {
     V0 <- diag(0.05, K)
   }
-  run <- function() {
-    lapply(seq_len(n_chains), function(k) {
-      init <- inside + drop(crossprod(chol(V0), stats::rnorm(K))) * 0.5
-      init[mm$steps] <- abs(init[mm$steps])
-      init <- pmin(pmax(init, lower), upper)
-      metropolis_reflect(init, V0, n_iter, n_warmup, lp, reflect = mm$steps, thin = thin)
-    })
-  }
-  chains <- if (is.null(seed)) run() else withr::with_seed(seed, run())
+  chains <- run_chains(n_chains, seed, cores, function(k) {
+    init <- inside + drop(crossprod(chol(V0), stats::rnorm(K))) * 0.5
+    init[mm$steps] <- abs(init[mm$steps])
+    init <- pmin(pmax(init, lower), upper)
+    metropolis_reflect(init, V0, n_iter, n_warmup, lp, reflect = mm$steps, thin = thin)
+  })
   pnames <- class_parameter_names(classes, cm$covariates)
   P <- length(pnames)
   arr <- array(NA_real_, c(n_iter, n_chains, P), dimnames = list(NULL, NULL, pnames))
@@ -881,6 +901,26 @@ fit_calibration_bayes_monotone <- function(counts, prior_sd, prior_sigma, n_chai
        information_pd = info_pd,
        message = if (is.null(opt$message)) NA_character_ else opt$message,
        rhat = rhat, ess = ess, acceptance = acceptance)
+}
+
+# The chains of a sampler (`chain(k)` for chain k), each from its own seed
+# (`seed`, `seed + 1`, ...; without a seed, seeds drawn from the current
+# random stream), so that the draws do not depend on whether the chains run
+# one after another or, with `cores` above 1 outside Windows, at the same
+# time in forked processes.
+run_chains <- function(n_chains, seed, cores, chain) {
+  seeds <- if (is.null(seed)) {
+    sample.int(.Machine$integer.max, n_chains)
+  } else {
+    seed + seq_len(n_chains) - 1
+  }
+  one <- function(k) withr::with_seed(seeds[[k]], chain(k))
+  cores <- min(as.integer(cores), n_chains)
+  if (cores <= 1L || .Platform$OS.type == "windows") return(lapply(seq_len(n_chains), one))
+  out <- parallel::mclapply(seq_len(n_chains), one, mc.cores = cores)
+  bad <- vapply(out, function(x) inherits(x, "try-error"), logical(1))
+  if (any(bad)) stop(attr(out[[which(bad)[1L]]], "condition"))
+  out
 }
 
 # One chain of Metropolis-Hastings on the marginal posterior. Warm-up:
@@ -1076,25 +1116,91 @@ web_mode <- function(alpha, sigma, y, m) {
 
 # Marginal log likelihood (up to the binomial coefficients) of the cells of
 # count_matrices() with the web effects integrated by adaptive Gauss-Hermite
-# quadrature.
+# quadrature, the marginal likelihood of each web raised to its weight.
 marginal_loglik <- function(theta, cm, gh) {
-  sigma <- web_sigma(theta[[length(theta)]])
-  lw <- log(gh$w) + gh$x^2
-  total <- 0
-  for (w in cm$cells) {
-    a <- cell_eta(theta, cm, w)
-    y <- w$y
-    m <- w$m
-    md <- web_mode(a, sigma, y, m)
-    s <- 1 / sqrt(-md$curvature)
-    u <- md$u + sqrt(2) * s * gh$x
-    eta <- outer(a, u, "+")
-    g <- colSums(y * eta - m * softplus(eta)) - u^2 / (2 * sigma^2)
-    a <- lw + g
-    lse <- max(a) + log(sum(exp(a - max(a))))
-    total <- total + log(sqrt(2) * s) - log(sqrt(2 * pi) * sigma) + lse
+  st <- attr(cm$cells, "stack")
+  if (is.null(st)) st <- stack_cells(cm$cells, length(cm$covariates))
+  eta <- theta[st$ci]
+  nb <- length(cm$covariates)
+  if (nb) eta <- eta + drop(st$X %*% theta[length(cm$classes) + seq_len(nb)])
+  stacked_marginal(eta, st, web_sigma(theta[[length(theta)]]), gh)
+}
+
+# The cells of several webs (count_matrices()) stacked web by web, to
+# evaluate the marginal likelihoods of all the webs at once: the web of each
+# row, its class, covariates and counts, and the weight of each web. A web
+# without cells gets one row without counts, so that every web has its sums.
+stack_cells <- function(cells, n_cov) {
+  n <- vapply(cells, function(w) length(w$y), integer(1))
+  pick <- function(f, fill) {
+    unlist(lapply(cells, function(w) if (length(w$y)) w[[f]] else fill), use.names = FALSE)
   }
-  total
+  list(web = rep.int(seq_along(cells), pmax(n, 1L)), ends = cumsum(pmax(n, 1L)),
+       n_webs = length(cells), ci = pick("ci", 1L), y = pick("y", 0), m = pick("m", 0),
+       X = if (n_cov) {
+         do.call(rbind, lapply(cells, function(w) {
+           if (length(w$y)) w$X else matrix(0, 1L, n_cov)
+         }))
+       },
+       wt = vapply(cells, function(w) if (is.null(w$wt)) 1 else w$wt, numeric(1)))
+}
+
+# Sums of the rows of x (a vector or a matrix, by column) within each web,
+# from the cumulative sums at the last row of each web (`ends`; the rows are
+# stacked web by web and every web has at least one).
+web_sums <- function(x, ends) {
+  if (!is.matrix(x)) {
+    cs <- cumsum(x)[ends]
+    return(cs - c(0, cs[-length(cs)]))
+  }
+  out <- matrix(0, length(ends), ncol(x))
+  for (k in seq_len(ncol(x))) {
+    cs <- cumsum(x[, k])[ends]
+    out[, k] <- cs - c(0, cs[-length(cs)])
+  }
+  out
+}
+
+# Conditional modes of the web effects of stacked rows, by Newton's method as
+# web_mode(): each web stops at its own last step.
+stacked_modes <- function(eta, sigma, y, m, web, ends) {
+  n_webs <- length(ends)
+  u <- numeric(n_webs)
+  active <- rep(TRUE, n_webs)
+  for (it in seq_len(100L)) {
+    p <- stats::plogis(eta + u[web])
+    g1 <- web_sums(y - m * p, ends) - u / sigma^2
+    g2 <- -web_sums(m * p * (1 - p), ends) - 1 / sigma^2
+    step <- g1 / g2
+    active[active & !is.finite(step)] <- FALSE
+    step <- pmax(pmin(step, 5), -5)
+    u[active] <- u[active] - step[active]
+    active[active & abs(step) < 1e-10] <- FALSE
+    if (!any(active)) break
+  }
+  p <- stats::plogis(eta + u[web])
+  list(u = u, curvature = -web_sums(m * p * (1 - p), ends) - 1 / sigma^2)
+}
+
+# Marginal log likelihood of stacked rows (stack_cells(), stack_decay()) with
+# linear predictors `eta`: the web effects integrated by adaptive
+# Gauss-Hermite quadrature, the marginal likelihood of each web raised to its
+# weight. With `gradient`, also the weights of the nodes of each web (`om`),
+# the nodes (`U`) and the linear predictors at the nodes (`E`).
+stacked_marginal <- function(eta, st, sigma, gh, gradient = FALSE) {
+  lw <- log(gh$w) + gh$x^2
+  md <- stacked_modes(eta, sigma, st$y, st$m, st$web, st$ends)
+  s <- 1 / sqrt(-md$curvature)
+  U <- md$u + sqrt(2) * outer(s, gh$x)
+  E <- eta + U[st$web, , drop = FALSE]
+  A <- web_sums(st$y * E - st$m * softplus(E), st$ends) - U^2 / (2 * sigma^2) +
+    rep(lw, each = st$n_webs)
+  amax <- A[cbind(seq_len(st$n_webs), max.col(A, ties.method = "first"))]
+  ex <- exp(A - amax)
+  se <- rowSums(ex)
+  total <- sum(st$wt * (log(sqrt(2) * s) - log(sqrt(2 * pi) * sigma) + amax + log(se)))
+  if (!gradient) return(total)
+  list(total = total, om = ex / se, U = U, E = E)
 }
 
 #' @export
@@ -1193,10 +1299,9 @@ print.bwebs_calibration <- function(x, ...) {
     cat("    (with the models fitted with them, in `size_estimated`)\n")
   }
   if (length(x$settings$groups)) {
-    cat("  studies left out together: ",
-        paste(vapply(x$settings$groups, paste, character(1), collapse = " + "), collapse = "; "),
-        "\n", sep = "")
+    cat("  studies left out together: ", groups_label(x$settings$groups), "\n", sep = "")
   }
+  if (!is.null(w$weight)) cat(weights_line(w$weight, w$left_out), "\n", sep = "")
   if (length(x$diagnostics$classes_without_data)) {
     cat("  classes without validation data: ",
         paste(x$diagnostics$classes_without_data, collapse = ", "), "\n", sep = "")

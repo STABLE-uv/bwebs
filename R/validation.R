@@ -46,6 +46,15 @@
 #'   `taxon` (the names of the registry) and `mass` (mean individual mass, g
 #'   of wet mass) and, optionally, `study_id` (masses of one web; the rows
 #'   without one apply to every web), or a vector of masses named by taxon.
+#' @param weights `NULL` (default: every validation web weighs 1),
+#'   `"systems"` (each system weighs as one web: the \eqn{n} validation webs
+#'   left out together, see `groups`, weigh \eqn{1/n} each) or positive
+#'   numbers named by validation study (1 for the webs not named). The
+#'   weights enter the likelihoods of [calibrate_links()] (the marginal
+#'   likelihood of each web, its effect integrated, raised to its weight) and
+#'   the means of [score_rule()] and [compare_rules()], so that many webs of
+#'   one system, such as lakes of the same compilation, do not outweigh the
+#'   other systems.
 #' @param quiet If `FALSE`, report progress with messages.
 #'
 #' @return An object of class `bwebs_validation`, a list with
@@ -86,8 +95,12 @@
 #'   the number of `pairs`, how many of
 #'   them were `observed` (recorded links that the rule missed) and the
 #'   number of nodes of the web (`web_nodes`);
-#' * `settings`: rule, sources, groups, registries, number of records and
-#'   whether the validation counts `predation` and has `masses`.
+#' * `settings`: rule, sources, groups, registries, number of records,
+#'   whether the validation counts `predation` and has `masses`, and the
+#'   `weights` given.
+#'
+#' With `weights`, `webs`, `counts` and `decay` have a column `weight`, the
+#' weight of the web of each row.
 #'
 #' @details
 #' For the validation web \eqn{w}, the pairs evaluated are the resource
@@ -132,7 +145,7 @@
 #' v
 validate_rule <- function(registry, sources, groups = NULL, rule = matching_rule(),
                           train_registries = NULL, exclusions = NULL, predation = FALSE,
-                          masses = NULL, quiet = FALSE) {
+                          masses = NULL, weights = NULL, quiet = FALSE) {
   check_registry(registry)
   check_rule(rule)
   if (missing(sources) || !is.character(sources) || length(sources) == 0L || anyNA(sources)) {
@@ -161,6 +174,7 @@ validate_rule <- function(registry, sources, groups = NULL, rule = matching_rule
   }
   check_flag(predation)
   masses <- check_validation_masses(masses)
+  wts <- validation_weights(weights, sources, left_out)
   check_flag(quiet)
   rule_cv <- rule
   rule_cv$manual_diet <- character(0)
@@ -192,15 +206,48 @@ validate_rule <- function(registry, sources, groups = NULL, rule = matching_rule
   } else {
     decay <- NULL
   }
+  if (!is.null(wts)) {
+    webs$weight <- unname(wts[webs$study_id])
+    counts$weight <- unname(wts[counts$study_id])
+    if (!is.null(decay)) decay$weight <- unname(wts[decay$study_id])
+  }
   structure(
     list(counts = counts, webs = webs, links = links, decay = decay,
          settings = list(rule = rule, sources = sources, groups = groups,
                          exclusions = exclusions,
                          registries = sort(train_registries, method = "radix"),
                          n_records = sum(registry$registry %in% train_registries),
-                         predation = predation, masses = !is.null(masses))),
+                         predation = predation, masses = !is.null(masses),
+                         weights = if (!is.null(wts)) weights)),
     class = "bwebs_validation"
   )
+}
+
+# Weights of the validation webs, named by study: NULL without weights; with
+# "systems", 1/n for each of the n validation webs left out together
+# (`left_out`, from left_out_sets()); otherwise the positive numbers given,
+# 1 for the webs they do not name.
+validation_weights <- function(weights, sources, left_out) {
+  if (is.null(weights)) return(NULL)
+  msg <- "`weights` must be NULL, \"systems\" or positive numbers named by validation study."
+  if (is.character(weights)) {
+    if (!identical(weights, "systems")) abort_input(msg)
+    n <- vapply(left_out, function(s) sum(s %in% sources), integer(1))
+    return(stats::setNames(1 / n, sources))
+  }
+  if (!is.numeric(weights) || !length(weights) || is.null(names(weights)) ||
+      anyNA(names(weights)) || any(names(weights) == "") || anyDuplicated(names(weights)) ||
+      any(!is.finite(weights)) || any(weights <= 0)) {
+    abort_input(msg)
+  }
+  unknown <- setdiff(names(weights), sources)
+  if (length(unknown)) {
+    abort_input(sprintf("`weights` names studies that are not validation webs: %s.",
+                        format_items(unknown)))
+  }
+  out <- stats::setNames(rep(1, length(sources)), sources)
+  out[names(weights)] <- unname(weights)
+  out
 }
 
 #' @export
@@ -225,11 +272,36 @@ print.bwebs_validation <- function(x, ...) {
                 100 * max(w$mass_coverage)))
   }
   if (length(x$settings$groups)) {
-    cat("  studies left out together: ",
-        paste(vapply(x$settings$groups, paste, character(1), collapse = " + "), collapse = "; "),
-        "\n", sep = "")
+    cat("  studies left out together: ", groups_label(x$settings$groups), "\n", sep = "")
   }
+  if (!is.null(w$weight)) cat(weights_line(w$weight, w$left_out), "\n", sep = "")
   invisible(x)
+}
+
+# Line on the weights of the webs, for the print methods: the number of
+# systems (webs left out together) and the range of the weights.
+weights_line <- function(weight, left_out) {
+  sys <- length(unique(system_ids(left_out)))
+  sprintf("  webs weighted: %d systems; weights from %s to %s", sys,
+          format(signif(min(weight), 3)), format(signif(max(weight), 3)))
+}
+
+# The groups of studies left out together, for the print methods: each
+# group as its studies joined by " + ", the first three and the number of the
+# rest for a large group.
+groups_label <- function(groups) {
+  one <- function(g) {
+    if (length(g) <= 4L) return(paste(g, collapse = " + "))
+    sprintf("%s + %d more", paste(g[1:3], collapse = " + "), length(g) - 3L)
+  }
+  paste(vapply(groups, one, character(1)), collapse = "; ")
+}
+
+# Identifier of the system of each web from its studies left out together
+# (`left_out` of the webs of a validation: the same for the webs of a group).
+system_ids <- function(left_out) {
+  vapply(strsplit(left_out, ", ", fixed = TRUE),
+         function(s) paste(sort(s, method = "radix"), collapse = ", "), character(1))
 }
 
 # Short description of a rule: mode/base[/climb_max/min_partners][ no downward].

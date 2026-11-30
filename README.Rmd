@@ -66,7 +66,7 @@ remotes::install_github("STABLE-uv/bwebs", dependencies = TRUE, build_vignettes 
 ```
 
 *bwebs* needs R (>= 3.6.0) and the packages *MASS* (Venables and Ripley
-2002), *stats* and *utils* (R Core Team 2024) and
+2002), *parallel*, *stats* and *utils* (R Core Team 2024) and
 *withr* (Hester et al. 2022); *igraph* (Csardi and Nepusz 2006) is needed
 only for modularity, and *fluxweb* (Gauzens et al. 2019) for the energy
 fluxes with `calc_fluxes(engine = "fluxweb")`, the default.
@@ -299,6 +299,24 @@ summarize_indicators(fe, indicators = c("mineralization_nitrogen", "n_deficit_ni
   better (`predator_from = "prey"`, `profile_prior = "none"` or `"links"`,
   `size_weights = "fixed"`, `preferences = "biomass"`); `score_metaweb()`
   and `score_rule()` compare them with observed webs.
+* **Validation webs of GATEWAy** (since 0.7.0): the bundled calibrations
+  also use the 50 Adirondack lakes of Havens (1992) and the 10 streams of
+  the Taieri of Townsend et al. (1998) of GATEWAy as validation webs; each
+  set is left out together and weighs as one web
+  (`validate_rule(weights = "systems")`), so that the 14 systems count
+  alike. In the cross-validation of the 13 systems other than Tuesday Lake
+  (`dev/validation/results.md`, fourteenth and fifteenth phases), the
+  defaults of 0.6.0 still did better than those of 0.5.0 with Gray +
+  GATEWAy (0.1874 against 0.1949 with the fixed weights of the size term, 9
+  of 13 systems better) and slightly with Gray, and tied with Gray + GloBI;
+  no change of the profiles, of their shrinkage, of the decay or of the
+  priors did better with every registry. The best starting level of the
+  matching depends on the registry (class with Gray alone, order with Gray +
+  GATEWAy, family with Gray + GloBI); the default stays at family
+  (`matching_rule(base_level = )`). With these webs the probabilities of
+  the classes changed little, while the coefficients of the diet profiles
+  grew with Gray and the decay of the larger registries depends less on
+  the relatives of the consumer and of the resource (sixteenth phase).
 
 Decisions to make for each data set: which studies are used for the
 calibration (`validate_rule(sources = )`) and which of them describe the
@@ -309,7 +327,7 @@ vignette (`vignette("bwebs")`) and the help pages.
 
 ## Status
 
-Version 0.6.0, experimental and not on CRAN.
+Version 0.7.0, experimental and not on CRAN.
 
 * The metaweb engine and the indicators reproduce exactly the code of the
   original analysis (1319 links of a 108-node metaweb; 27 indicators of 120
@@ -371,11 +389,13 @@ Version 0.6.0, experimental and not on CRAN.
 * The indicators of trophic species of the observed and sampled webs are
   not comparable: the observed webs collapse into few trophic species
   (many producers share their consumers), the sampled ones do not.
-* The probabilities of the classes of evidence come from 13 validation
-  webs, mostly of British rivers and streams, and transfer imperfectly to
-  other systems: the generic class ("Algae" extended to all algae) was
-  calibrated at 0.61 with the Gray registry as the primary registry, but
-  only 13% of those links were observed in Tuesday Lake.
+* The probabilities of the classes of evidence come from 14 systems: the
+  13 validation webs of Gray et al. (2015), mostly of British rivers and
+  streams, and, since 0.7.0, the Adirondack lakes and the Taieri streams of
+  GATEWAy. They transfer imperfectly to other systems: the generic class
+  ("Algae" extended to all algae), with data from three webs, is
+  calibrated at 0.69 in a new system with the Gray registry, but only 13%
+  of those links were observed in Tuesday Lake.
 * Only studies 13 and 50 are left out together as webs of the same system;
   46 and 49 (Woodward, Hildrew et al.) and 15 and 59 (P. H. Warren) may also
   describe the same systems (`validate_rule(groups = )`).
@@ -392,8 +412,16 @@ Version 0.6.0, experimental and not on CRAN.
   azoxystrobin experiment of Amador et al. (2024); a metaweb built with
   another GloBI download is only approximately calibrated by it.
 * The threshold of five partners was chosen by a margin smaller than its
-  standard error; `matching_rule(min_partners = 1)` gives the rule of the
-  original analysis.
+  standard error; with the 13 systems of 0.7.0 one partner did worse and
+  ten slightly better with every registry. `matching_rule(min_partners = 1)`
+  gives the rule of the original analysis.
+* Diet profiles learned from few studies can be wrong for a kind of system
+  that the registry hardly holds. Without the Adirondack lakes, the
+  planktonic crustaceans of Gray + GATEWAy are known from one study each
+  and never eat algae there, so the term of the profile in the decay
+  lowered the probabilities of their pairs with algae, a third of which are
+  links in the lakes (Brier score of the lakes 0.1511, against 0.1437 with
+  the profiles in the inferred links only, `profile_prior = "links"`).
 
 ## References
 
@@ -408,7 +436,7 @@ Abundances and Body Sizes. R package version 0.7.0.
 <https://github.com/STABLE-uv/bmassa>
 
 Amador Crespo P, Rico A (2026b). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.6.0.
+Trophic Interactions. R package version 0.7.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,
@@ -459,6 +487,9 @@ the dots: an automated method for constructing food webs from compendia of
 published interactions. *Food Webs*, 5, 11–20.
 <https://doi.org/10.1016/j.fooweb.2015.09.001>
 
+Havens K (1992). Scale and structure in natural food webs. *Science*, 257,
+1107–1109. <https://doi.org/10.1126/science.257.5073.1107>
+
 Hester J, Henry L, Müller K, Ushey K, Wickham H, Chang W (2022). *withr*:
 Run Code 'With' Temporarily Modified Global State. R package version 2.5.0.
 <https://CRAN.R-project.org/package=withr>
@@ -485,6 +516,10 @@ stability. *Ecology*, 104, e3951. <https://doi.org/10.1002/ecy.3951>
 R Core Team (2024). R: A Language and Environment for Statistical
 Computing. R Foundation for Statistical Computing, Vienna, Austria.
 <https://www.R-project.org/>
+
+Townsend CR, Thompson RM, McIntosh AR, Kilroy C, Edwards E, Scarsbrook MR
+(1998). Disturbance, resource supply, and food-web architecture in streams.
+*Ecology Letters*, 1, 200–209. <https://doi.org/10.1046/j.1461-0248.1998.00039.x>
 
 Vanni MJ, McIntyre PB (2016). Predicting nutrient excretion of aquatic
 animals with metabolic ecology and ecological stoichiometry: a global

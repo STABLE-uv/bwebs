@@ -52,9 +52,13 @@ links of a class without data in the other systems, given probability
 0), \code{n_missed} (recorded links not inferred), \code{expected_background}
 (links expected among the pairs not inferred; 0 without the decay),
 \code{brier}, \code{p_reference}, \code{brier_reference}, \code{skill}, \code{tss}, \code{precision}
-and \code{recall};
+and \code{recall} (with the weights of the validation, also its \code{weight} and
+its \code{system}, the studies left out with it);
 \item \code{summary}: one row with the number of webs and the mean of each score
-over webs (\code{brier_se}: its standard error);
+over webs (\code{brier_se}: its standard error); with the weights of the
+validation (\code{weights} of \code{\link[=validate_rule]{validate_rule()}}), the means are weighted,
+\code{n_systems} is the number of systems and \code{brier_se} is the standard
+error over the systems (each the weighted mean of its webs);
 \item \code{probabilities}: the probability of each class used for each web (in a
 new system; with the profiles in the probabilities, for a consumer whose
 diet profile records the type of the resource in every study);
@@ -99,13 +103,14 @@ otherwise, so that without the decay a recorded link that was not
 inferred costs 1. Lower is better. \code{brier_reference} is the score of a null
 model that gives every pair the same probability, \code{p_reference}: the mean
 connectance (recorded links over pairs evaluated) of the webs of the other
-systems. \code{skill}
+systems (weighted, with the weights of the validation). \code{skill}
 is \eqn{1 - B_w / B_{ref}}{1 - B / B_ref} (higher is better; positive when
 the rule beats the null model). \code{tss} is the true skill statistic of the deterministic
 metaweb (all inferred links present), recall minus false-positive rate, as
 used by Gray et al. (2015, section 2.3, p. 15). The other studies of the
 system of each web are left out of both the registry (in
-\code{\link[=validate_rule]{validate_rule()}}) and the refit.
+\code{\link[=validate_rule]{validate_rule()}}) and the refit; the webs of the same system share one
+refit.
 }
 \examples{
 \dontshow{if (interactive()) (if (getRversion() >= "3.4") withAutoprint else force)(\{ # examplesIf}

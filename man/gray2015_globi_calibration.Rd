@@ -19,13 +19,18 @@ ordered classes of evidence) of \link{gray2015} combined with records of
 Global Biotic Interactions (GloBI),
 with the default \code{\link[=matching_rule]{matching_rule()}} (every registry at every level, the
 taxonomic decay of the pairs not inferred, predators by their diet
-profiles and the profiles in the probabilities) and the 13 validation
-webs marked in \link{gray2015_sources}. Studies 13 and 50 are left
-out together, and when each web is rebuilt the GloBI studies holding at
-least 10\% of its links are left out too (copies of the web in other
-compilations; for Tuesday Lake, study 12, also the GloBI studies that copy
-it). Use it with \code{\link[=sample_metawebs]{sample_metawebs()}} for metawebs built with the same rule
-from \link{gray2015} combined with GloBI records downloaded with
+profiles and the profiles in the probabilities). Validation webs: the 13
+marked in \link{gray2015_sources} and, since version 0.7.0, the 50 Adirondack
+lakes and the 10 streams of the Taieri of \link{gateway} (rebuilt from their
+records in \link{gateway}; the metawebs are built from Gray and GloBI), each
+set left out together and weighing as one web, as in
+\link{gray2015_calibration}. Studies 13 and 50 are left out together, and when
+each web is rebuilt the GloBI studies holding at least 10\% of its links
+are left out too (copies of the web in other compilations; for Tuesday
+Lake, study 12, also the GloBI studies that copy it; for the lakes and
+the streams, those that hold 10\% of the links of a lake or a stream or of
+all of them). Use it with \code{\link[=sample_metawebs]{sample_metawebs()}} for metawebs built with the
+same rule from \link{gray2015} combined with GloBI records downloaded with
 \code{\link[=fetch_globi]{fetch_globi()}} and converted with \code{\link[=globi_to_registry]{globi_to_registry()}} (consumers
 queried by name, genus and family, as here).
 }
@@ -38,9 +43,20 @@ evidence, and by evidence profile for the decay) and the posterior draws
 are.
 
 With the body masses of the taxa of the validation webs (from GATEWAy,
-Brose et al. 2005 and \emph{cheddar}; not included, only the counts by mass
-ratio are), it also holds the models fitted with the weights of the size
-term estimated (\code{size_estimated}), which \code{\link[=sample_metawebs]{sample_metawebs()}} uses by
-default with masses (\code{size_weights}).
+Brose et al. 2005 and \emph{cheddar}, Hudson et al. 2013; not included, only
+the counts by mass ratio are), it also holds the models fitted with the
+weights of the size term estimated (\code{size_estimated}), which
+\code{\link[=sample_metawebs]{sample_metawebs()}} uses by default with masses (\code{size_weights}).
+}
+\references{
+Brose U, Cushing L, Berlow EL, Jonsson T, Banasek-Richter C, Bersier LF,
+Blanchard JL, Brey T, Carpenter SR, Cattin Blandenier MF, et al. (2005).
+Body sizes of consumers and their resources. \emph{Ecology}, 86(9), 2545.
+\doi{10.1890/05-0379}
+
+Hudson LN, Emerson R, Jenkins GB, Layer K, Ledger ME, Pichler DE, Thompson
+MSA, O'Gorman EJ, Woodward G, Reuman DC (2013). \emph{Cheddar}: analysis and
+visualisation of ecological communities in R. \emph{Methods in Ecology and
+Evolution}, 4(1), 99--104. \doi{10.1111/2041-210X.12005}
 }
 \keyword{datasets}

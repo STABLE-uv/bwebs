@@ -13,6 +13,11 @@
 # Chrysophyceae, not a bivalve). The kingdom of every class is now checked
 # against the metabolic type of GATEWAy (process_gateway.R).
 #
+# Version 0.7.0: four names of the Taieri streams without a classification,
+# for their use as validation webs: "Tiphobiosis sp." (Hydrobiosidae,
+# Trichoptera), "Unknown orthoclad" (Orthocladiinae, Chironomidae), "Scirtid
+# broad" (Scirtidae, Coleoptera) and "Blue-green algae" (Cyanophyceae).
+#
 # Run from the package root:
 #   Rscript dev/gateway/update_taxonomy.R
 # Packages used only here: pkgload, usethis.

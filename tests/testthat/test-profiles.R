@@ -87,6 +87,37 @@ test_that("the shrinkage and the weights of the members follow kappa (kappa = 2)
   expect_equal(unname(profile_row(p, "A2")), z(1) * a2 + (1 - z(1)) * fa)
 })
 
+test_that("the classes can be shrunk towards the mixture of all the consumers", {
+  # an internal switch of the rule (profile_root), tested in the selection of
+  # version 0.7.0: off by default
+  extra <- data.frame(
+    study_id = "s5", resource = "Baetis", consumer = "C1", res_genus = "Baetis",
+    res_subfamily = NA, res_family = NA, res_order = NA, res_class = NA, con_genus = "C1",
+    con_subfamily = NA, con_family = "FC", con_order = "OC", con_class = "CB",
+    res_category = "invertebrate", stringsAsFactors = FALSE
+  )
+  reg <- profile_registry(extra)
+  types <- classify_resources(reg)
+  p0 <- profiles_core(reg, NULL, 2, NULL, types, c(1 / 3, 2 / 3))
+  p1 <- profiles_core(reg, NULL, 2, NULL, types, c(1 / 3, 2 / 3), root = TRUE)
+  expect_equal(diet_profiles(reg)$taxa, p0$taxa)
+  expect_equal(p1$root, p0$root)
+  z <- function(n) n / (n + 2)
+  root <- p0$root[c("animal", "producer", "detritus")]
+  expect_equal(unname(profile_row(p1, "CB")),
+               unname(z(1) * profile_row(p0, "CB") + (1 - z(1)) * root))
+  expect_equal(unname(profile_row(p1, "CA")),
+               unname(z(4) * profile_row(p0, "CA") + (1 - z(4)) * root))
+  rule <- matching_rule()
+  rule$profile_root <- TRUE
+  nodes <- prepare_nodes(data.frame(node_id = "c1", taxon = "C1", rank = "genus",
+                                    role = "consumer", node_type = "taxon", genus = "C1",
+                                    subfamily = NA, family = "FC", order = "OC", class = "CB",
+                                    stringsAsFactors = FALSE), rule = rule)
+  expect_equal(rule_profiles(nodes, reg, rule)$nodes$animal,
+               p1$taxa$animal[p1$taxa$taxon == "C1"])
+})
+
 test_that("more records in the same study do not change a profile", {
   extra <- data.frame(
     study_id = "s2", resource = paste("Diatom", 1:10), consumer = "A1 beta",

@@ -18,21 +18,47 @@ The Bayesian calibration (\code{\link[=calibrate_links]{calibrate_links()}}, 4 c
 ordered classes of evidence) of \link{gray2015} with the default
 \code{\link[=matching_rule]{matching_rule()}} (predators by their diet profiles and the profiles in
 the probabilities, since version 0.6.0), including the model of the
-taxonomic decay of the pairs not inferred (\code{decay}), and the 13 validation
-webs marked in \link{gray2015_sources}; Tuesday Lake (study 12) was kept apart
-only while the rule was chosen and tested (\link{gray2015_rule_comparison}).
-Studies 13 and 50 are left out together (\code{groups}): 62\% of the links of
-study 13 are also recorded in study 50 (see \code{\link[=shared_studies]{shared_studies()}}), so they
-describe the same system, and when each was left out alone the other
-predicted it. Use it with \code{\link[=sample_metawebs]{sample_metawebs()}} for metawebs built with the
-same rule from the same registry; to test a method on Tuesday Lake,
-calibrate it without study 12.
+taxonomic decay of the pairs not inferred (\code{decay}). Validation webs: the
+13 marked in \link{gray2015_sources} (Tuesday Lake, study 12, was kept apart
+only while the rule was chosen and tested, \link{gray2015_rule_comparison})
+and, since version 0.7.0, the 50 Adirondack lakes of Havens (1992) and
+the 10 streams of the Taieri of Townsend et al. (1998), rebuilt from
+their records in \link{gateway} while the metawebs are built from \link{gray2015}
+alone. Studies 13 and 50 are left out together (\code{groups}): 62\% of the
+links of study 13 are also recorded in study 50 (see \code{\link[=shared_studies]{shared_studies()}}),
+so they describe the same system, and when each was left out alone the
+other predicted it; the lakes and the streams are left out together too.
+Each of these systems weighs as one web (\code{validate_rule(weights = "systems")}), so that the 50 lakes do not outweigh the other systems. In
+the copies of the registries used to rebuild the validation webs,
+detritus, macrophytes, mosses and terrestrial invertebrates have the same
+name in every study. Use it with \code{\link[=sample_metawebs]{sample_metawebs()}} for metawebs built
+with the same rule from the same registry; to test a method on Tuesday
+Lake, calibrate it without study 12.
 }
 \details{
 With the body masses of the taxa of the validation webs (from GATEWAy,
-Brose et al. 2005 and \emph{cheddar}; not included, only the counts by mass
-ratio are), it also holds the models fitted with the weights of the size
-term estimated (\code{size_estimated}), which \code{\link[=sample_metawebs]{sample_metawebs()}} uses by
-default with masses (\code{size_weights}).
+Brose et al. 2005 and \emph{cheddar}, Hudson et al. 2013; not included, only
+the counts by mass ratio are), it also holds the models fitted with the
+weights of the size term estimated (\code{size_estimated}), which
+\code{\link[=sample_metawebs]{sample_metawebs()}} uses by default with masses (\code{size_weights}).
+}
+\references{
+Brose U, Cushing L, Berlow EL, Jonsson T, Banasek-Richter C, Bersier LF,
+Blanchard JL, Brey T, Carpenter SR, Cattin Blandenier MF, et al. (2005).
+Body sizes of consumers and their resources. \emph{Ecology}, 86(9), 2545.
+\doi{10.1890/05-0379}
+
+Havens K (1992). Scale and structure in natural food webs. \emph{Science},
+257(5073), 1107--1109. \doi{10.1126/science.257.5073.1107}
+
+Hudson LN, Emerson R, Jenkins GB, Layer K, Ledger ME, Pichler DE, Thompson
+MSA, O'Gorman EJ, Woodward G, Reuman DC (2013). \emph{Cheddar}: analysis and
+visualisation of ecological communities in R. \emph{Methods in Ecology and
+Evolution}, 4(1), 99--104. \doi{10.1111/2041-210X.12005}
+
+Townsend CR, Thompson RM, McIntosh AR, Kilroy C, Edwards E, Scarsbrook MR
+(1998). Disturbance, resource supply, and food-web architecture in
+streams. \emph{Ecology Letters}, 1, 200--209.
+\doi{10.1046/j.1461-0248.1998.00039.x}
 }
 \keyword{datasets}

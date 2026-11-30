@@ -13,6 +13,7 @@ validate_rule(
   exclusions = NULL,
   predation = FALSE,
   masses = NULL,
+  weights = NULL,
   quiet = FALSE
 )
 }
@@ -59,6 +60,16 @@ the weights of the size term estimated (\code{size_weights = "estimated"} of
 of wet mass) and, optionally, \code{study_id} (masses of one web; the rows
 without one apply to every web), or a vector of masses named by taxon.}
 
+\item{weights}{\code{NULL} (default: every validation web weighs 1),
+\code{"systems"} (each system weighs as one web: the \eqn{n} validation webs
+left out together, see \code{groups}, weigh \eqn{1/n} each) or positive
+numbers named by validation study (1 for the webs not named). The
+weights enter the likelihoods of \code{\link[=calibrate_links]{calibrate_links()}} (the marginal
+likelihood of each web, its effect integrated, raised to its weight) and
+the means of \code{\link[=score_rule]{score_rule()}} and \code{\link[=compare_rules]{compare_rules()}}, so that many webs of
+one system, such as lakes of the same compilation, do not outweigh the
+other systems.}
+
 \item{quiet}{If \code{FALSE}, report progress with messages.}
 }
 \value{
@@ -101,9 +112,13 @@ with \code{masses} by \code{log_mass_ratio} and \code{predator}, as in \code{cou
 the number of \code{pairs}, how many of
 them were \code{observed} (recorded links that the rule missed) and the
 number of nodes of the web (\code{web_nodes});
-\item \code{settings}: rule, sources, groups, registries, number of records and
-whether the validation counts \code{predation} and has \code{masses}.
+\item \code{settings}: rule, sources, groups, registries, number of records,
+whether the validation counts \code{predation} and has \code{masses}, and the
+\code{weights} given.
 }
+
+With \code{weights}, \code{webs}, \code{counts} and \code{decay} have a column \code{weight}, the
+weight of the web of each row.
 }
 \description{
 \code{validate_rule()} rebuilds each validation study of the registry from the

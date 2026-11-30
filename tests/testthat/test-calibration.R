@@ -145,12 +145,18 @@ test_that("calibrate_links() validates its input", {
 test_that("the bundled calibration has the documented structure", {
   cal <- gray2015_calibration
   expect_s3_class(cal, "bwebs_calibration")
-  expect_identical(nrow(cal$webs), 13L)
+  # the 13 webs of Gray and, since 0.7.0, the 50 Adirondack lakes and the 10
+  # Taieri streams of GATEWAy, every system weighing as one web
+  expect_identical(nrow(cal$webs), 73L)
   expect_true(cal$diagnostics$converged)
   expect_true(cal$diagnostics$information_pd)
   expect_true(all(c("exact", "genus", "family", "order") %in% cal$coefficients$evidence_class))
   expect_identical(sum(cal$counts$predicted), sum(cal$webs$n_predicted))
-  expect_identical(cal$settings$groups, list(c("13", "50")))
+  expect_identical(cal$settings$groups[[1]], c("13", "50"))
+  expect_identical(lengths(cal$settings$groups), c(2L, 50L, 10L))
+  expect_true(all(startsWith(unlist(cal$settings$groups[2:3]), "gateway: ")))
+  expect_identical(cal$settings$weights, "systems")
+  expect_equal(sum(cal$webs$weight), 14)
   expect_identical(cal$webs$left_out[cal$webs$study_id %in% c("13", "50", "46")],
                    c("13, 50", "46", "50, 13"))
   # ordered classes: a closer relative is never less probable
@@ -173,10 +179,14 @@ test_that("the bundled calibration with GloBI has the documented structure", {
     expect_identical(nrow(k$size_estimated$size), 1L)
     expect_true("size" %in% k$size_estimated$decay$effects$side)
     expect_null(k$size)
+    # every model of the bundled calibrations passes the check of convergence
+    expect_true(k$decay$diagnostics$converged)
+    expect_true(k$size_estimated$diagnostics$converged)
+    expect_true(k$size_estimated$decay$diagnostics$converged)
   }
-  expect_identical(nrow(cal$webs), 13L)
+  expect_identical(nrow(cal$webs), 73L)
   expect_true(cal$diagnostics$converged)
-  expect_identical(cal$settings$groups, list(c("13", "50")))
+  expect_identical(cal$settings$groups, gray2015_calibration$settings$groups)
   ex <- cal$settings$exclusions
   expect_true(all(c("web", "study_id") %in% names(ex)))
   expect_true(all(ex$web %in% cal$webs$study_id))
@@ -194,7 +204,8 @@ test_that("the bundled registry and calibration of GATEWAy have the documented s
   expect_s3_class(cal, "bwebs_calibration")
   expect_identical(cal$settings$registries, c("gateway", "gray2015"))
   expect_true(rules_compatible(cal$settings$rule, matching_rule()))
-  expect_identical(nrow(cal$webs), 13L)
+  expect_identical(nrow(cal$webs), 73L)
+  expect_identical(cal$settings$groups, gray2015_calibration$settings$groups)
   expect_true(cal$diagnostics$converged)
   expect_true(cal$decay$diagnostics$converged)
   expect_true("web" %in% cal$decay$effects$side)
@@ -321,4 +332,28 @@ test_that("ordered classes are never less probable when closer", {
   expect_true(all(apply(d, 1, function(x) all(diff(x) <= 1e-12))))
   expect_equal(unname(b$theta[1:5]), unname(ord$theta[1:5]), tolerance = 0.15)
   expect_identical(colnames(b$draws), c(names(alpha), "log_sigma"))
+})
+
+test_that("each chain has its own seed, so the draws do not depend on cores", {
+  withr::local_seed(4)
+  alpha <- c(exact = 1, genus = 0.4, family = -0.3, order = -1, generic = -2)
+  webs <- paste0("w", 1:5)
+  u <- stats::rnorm(5, 0, 0.6)
+  counts <- do.call(rbind, lapply(seq_along(webs), function(w) {
+    m <- c(40, 60, 80, 70, 30)
+    data.frame(study_id = webs[w], evidence_class = names(alpha), predicted = m,
+               observed = stats::rbinom(5, m, stats::plogis(alpha + u[w])),
+               stringsAsFactors = FALSE)
+  }))
+  fit <- function(seed, n_chains, cores = 1L) {
+    fit_calibration_bayes(counts, 1.5, 2.5, n_chains = n_chains, n_iter = 60L, n_warmup = 40L,
+                          quadrature = 10L, seed = seed, monotone = TRUE, thin = 1L,
+                          cores = cores)
+  }
+  two <- fit(7, 2L)
+  # the second chain of seed 7 is the first chain of seed 8
+  expect_identical(two$draws[61:120, ], fit(8, 1L)$draws)
+  skip_on_cran()
+  skip_on_os("windows")
+  expect_identical(fit(7, 2L, cores = 2L), two)
 })
