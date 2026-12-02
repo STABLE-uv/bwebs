@@ -14,6 +14,9 @@ sample_metawebs(
   masses = NULL,
   size_model = NULL,
   size_weights = NULL,
+  profile_strength = 1,
+  size_strength = 1,
+  decay_strength = 1,
   seed = NULL
 )
 }
@@ -21,10 +24,16 @@ sample_metawebs(
 \item{metaweb}{A metaweb from \code{\link[=build_metaweb]{build_metaweb()}}.}
 
 \item{calibration}{A calibration from \code{\link[=calibrate_links]{calibrate_links()}} fitted with the
-same matching rule and registries, such as \link{gray2015_gateway_calibration}
+same matching rule (its manual diets and manual profiles may differ) and
+registries, such as \link{gray2015_gateway_calibration}
 for metawebs built with \code{combine_registries(gray2015, gateway)} or
 \link{gray2015_calibration} for metawebs built with \link{gray2015} (a warning is
-given when the registries differ).}
+given when the registries differ). A bundled calibration fitted with
+another rule than the metaweb gives way, with a message, to the bundled
+calibration of the same registries fitted with the rule of the metaweb,
+when the package has one (such as \link{gray2015_gateway_calibration_animal}
+for \code{matching_rule(profile_resources = "animal")}); a calibration fitted
+by the user is never replaced.}
 
 \item{n_draws}{Number of draws (positive whole number).}
 
@@ -69,6 +78,25 @@ models of the calibration without the size term (the default before
 0.6.0). \code{NULL} (default): \code{"estimated"} when the calibration has them,
 as the bundled calibrations, and \code{size_model} is not given, otherwise
 \code{"fixed"}. Not used without \code{masses}.}
+
+\item{profile_strength}{Multiplier of the calibrated coefficient of the
+term of the diet profile (see \code{profile_prior} in \code{\link[=matching_rule]{matching_rule()}}): 1
+(default) keeps the value of the calibration, 0 removes the term, 2
+doubles it, so that the types of resource rare in the profile of a
+consumer lose more probability. One number for the inferred links and
+the pairs of the decay, or two, named \code{links} and \code{decay}.}
+
+\item{size_strength}{With \code{masses}, multiplier of the weights of the size
+term, estimated by the calibration or fixed (see \code{size_weights}): 1
+(default) keeps them, 0 removes the term. One number, or two named
+\code{links} and \code{decay}.}
+
+\item{decay_strength}{Multiplier of the slope of the taxonomic decay, how
+fast the probability of a pair without an inferred link falls with the
+taxonomic distance of its evidence: 1 (default) keeps the steps of the
+calibration, 0 gives every pair the probability of the closest evidence
+and 2 makes the fall twice as steep; the closest pairs keep their
+probability (see Details).}
 
 \item{seed}{\code{NULL} (default) to use the current random number stream, or a
 number. When given, the result is reproducible and the global random
@@ -149,6 +177,21 @@ the metaweb) and \eqn{\beta^{(d)}}{beta} the coefficient of the
 calibration; with \code{"all"}, so does every pair of the decay, with the
 coefficient of the decay model (see \code{\link[=matching_rule]{matching_rule()}}).
 
+Strengths. The calibration sets the coefficient of the diet profile, the
+weights of the size term and the steps of the taxonomic decay, the values
+that predicted its validation webs best; \code{profile_strength},
+\code{size_strength} and \code{decay_strength} multiply them (1, the default, keeps
+them), for sensitivity analyses or to impose what is known of the diets.
+With parameter uncertainty, the parameters of every draw are multiplied.
+The other parameters stay as calibrated, so a strength far from 1 also
+changes the number of links. In the decay, the effects of the levels of
+the consumer and of the resource become \eqn{\eta_0 - \lambda (\eta_0 -
+\eta)}{eta0 - lambda (eta0 - eta)}, with \eqn{\eta}{eta} their calibrated
+sum, \eqn{\eta_0}{eta0} that of the closest pairs (relatives in the
+family of the consumer that eat relatives in the family of the resource)
+and \eqn{\lambda}{lambda} \code{decay_strength}; the generic records, the size
+of the web, the diet profile and the size term add their terms as before.
+
 Predation. With a calibration that estimated the effect of predation
 (\code{predation = TRUE} in \code{\link[=validate_rule]{validate_rule()}}), the logit of every inferred link
 whose resource is an animal (role \code{"consumer"}) gains its coefficient
@@ -192,6 +235,9 @@ draws
 # with body masses (here invented, one per node)
 masses <- stats::setNames(10^stats::runif(nrow(nodes), -4, 1), nodes$node_id)
 sample_metawebs(mw, gray2015_gateway_calibration, n_draws = 20, masses = masses, seed = 1)
+# profiles twice as strong as calibrated and a decay twice as steep
+sample_metawebs(mw, gray2015_gateway_calibration, n_draws = 20, profile_strength = 2,
+                decay_strength = 2, seed = 1)
 }
 \seealso{
 \code{\link[=calibrate_links]{calibrate_links()}}, \code{\link[=calc_indicators]{calc_indicators()}}.

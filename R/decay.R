@@ -168,7 +168,7 @@ decay_resource_levels <- function(rows, rx, info, generic, generic_names) {
 # each consumer at that level or closer (how well its diet is known). Only the
 # consumers in `consumers` are computed.
 decay_profiles <- function(nodes, registry, rule = attr(nodes, "rule"),
-                           consumers = nodes$node_id) {
+                           consumers = nodes$node_id, relatives = NULL) {
   info <- decay_node_info(nodes)
   rx <- decay_index(registry)
   generic <- decay_generic(nodes, info, rule)
@@ -181,8 +181,17 @@ decay_profiles <- function(nodes, registry, rule = attr(nodes, "rule"),
   known <- matrix(0L, length(J), L, dimnames = list(consumer = consumers, level = decay_levels))
   cache <- new.env(parent = emptyenv(), hash = TRUE)
   all_rows <- seq_len(rx$n)
+  # matching_rule(relatives = "same_diet"): beyond the genus, only the
+  # records of relatives on the side of predator_majority of the consumer
+  if (!is.null(relatives)) {
+    allowed <- list(pred = is.na(relatives$rec) | relatives$rec,
+                    other = is.na(relatives$rec) | !relatives$rec)
+  }
+  beyond_genus <- match("subfamily", decay_levels)
   for (jj in seq_along(J)) {
     j <- J[jj]
+    side <- if (is.null(relatives) || is.na(relatives$node[j])) "" else
+      if (relatives$node[j]) "pred" else "other"
     st <- info$stage[j]
     stage_ok <- function(r) if (st == "") r else r[rx$con_stage[r] %in% c("", st)]
     cur_level <- rep(NA_integer_, info$n)
@@ -198,6 +207,8 @@ decay_profiles <- function(nodes, registry, rule = attr(nodes, "rule"),
       } else {
         paste(lev_name, info$ranks[[lev_name]][j], st, sep = "\u0001")
       }
+      filter <- side != "" && c >= beyond_genus
+      if (filter) key <- paste(key, side, sep = "\u0001")
       v <- cache[[key]]
       if (is.null(v)) {
         rows <- if (lev_name == "exact") {
@@ -212,6 +223,7 @@ decay_profiles <- function(nodes, registry, rule = attr(nodes, "rule"),
         } else {
           decay_rows(rx, lev_name, info$ranks[[lev_name]][j])
         }
+        if (filter) rows <- rows[allowed[[side]][rows]]
         v <- decay_resource_levels(stage_ok(rows), rx, info, generic, generic_names)
         assign(key, v, envir = cache)
       }
@@ -740,7 +752,9 @@ decay_p_new_of <- function(fit, x, n_nodes = 50, cov = NULL) {
   id <- decay_profile_id(x$consumer_level, x$resource_level, x$generic)
   tm <- decay_terms(fit$theta)
   used <- used_covariates(fit$theta, cov)
-  if (!length(id) || (is.na(tm$size) && !length(used))) {
+  if (!length(id)) return(numeric(0))
+  # the stored probabilities, unless the parameters changed (with_strengths())
+  if (is.na(tm$size) && !length(used) && !is.null(fit$probabilities)) {
     return(fit$probabilities$p_new[id])
   }
   decay_rows_probability(fit, x, n_nodes, cov, function(E, th) {

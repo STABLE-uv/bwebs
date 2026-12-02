@@ -156,7 +156,8 @@ is_primary <- function(rx, rule) {
 
 # Records of a node in a role according to its levels (see matching_rule()).
 resolve_direct <- function(node, rx, role, rule, partner_mat = NULL, mode = rule$mode,
-                           cache = NULL) {
+                           cache = NULL, relative_rows = NULL, partner_keep = NULL,
+                           partner_need = NULL) {
   primary <- is_primary(rx, rule)
   mn <- node[[paste0(role, "_method")]]
   mx <- node[[paste0(role, "_max")]]
@@ -171,12 +172,19 @@ resolve_direct <- function(node, rx, role, rule, partner_mat = NULL, mode = rule
     h <- match_rows_cached(node, rx, "exact", role, cache)
     return(list(level = if (any(h)) "surrogate" else "no_match", rows = h, met = NA))
   }
-  n_partners <- function(h) {
+  n_partners <- function(h, keep = NULL) {
     if (is.null(partner_mat)) {
       return(Inf)
     }
     others <- rownames(partner_mat) != node$node_id
+    if (!is.null(keep)) others <- others & keep
     sum(rowSums(partner_mat[others, h, drop = FALSE]) > 0)
+  }
+  # matching_rule(partners = "diet"): only the nodes of the groups of
+  # resources of its diet count, partner_need of them
+  enough <- function(h, n_part) {
+    if (is.null(partner_keep)) return(n_part >= rule$min_partners)
+    n_partners(h, partner_keep) >= partner_need
   }
   i <- match(mn, match_levels)
   b <- max(i, match(bs, match_levels))
@@ -189,6 +197,14 @@ resolve_direct <- function(node, rx, role, rule, partner_mat = NULL, mode = rule
     h
   }
   per_level <- lapply(match_levels[i:j], rows_at)
+  # matching_rule(relatives = "same_diet"): beyond its own rank and genus,
+  # only the records of relatives on its side of predator_majority
+  if (!is.null(relative_rows)) {
+    g <- max(i, match("genus", match_levels))
+    for (L in seq_along(per_level)) {
+      if (i + L - 1L > g) per_level[[L]] <- per_level[[L]] & relative_rows
+    }
+  }
   if (mode == "ladder") {
     steps <- Map(function(lev, h) list(level = lev, rows = h), match_levels[i:j], per_level)
   } else {
@@ -207,7 +223,7 @@ resolve_direct <- function(node, rx, role, rule, partner_mat = NULL, mode = rule
     if (!any(s$rows)) next
     if (is.null(fallback_rec)) fallback_rec <- list(level = s$level, rows = s$rows, met = FALSE)
     n_part <- n_partners(s$rows)
-    if (n_part >= rule$min_partners) {
+    if (enough(s$rows, n_part)) {
       return(list(level = s$level, rows = s$rows, met = TRUE))
     }
     if (is.null(fallback) && n_part >= 1) {
@@ -298,7 +314,8 @@ predator_nodes <- function(nodes, Cd, partner_mat, majority) {
 # NULL (predators by their prey) or the predators by their diet profiles (a
 # logical vector, NA for the nodes without a profile, which are judged by
 # their prey).
-compute_matching <- function(nodes, rx, rule, predators = NULL) {
+compute_matching <- function(nodes, rx, rule, predators = NULL, relatives = NULL,
+                             partners = NULL) {
   n_nodes <- nrow(nodes)
   k_seq <- seq_len(n_nodes)
   # Node x record matrices are filled row by row (no list of rows kept), so
@@ -308,14 +325,28 @@ compute_matching <- function(nodes, rx, rule, predators = NULL) {
                  consumer = coarse_rank(rx, "consumer", rule$downward_ranks))
   cache <- row_cache()
   node_rows <- lapply(k_seq, function(k) nodes[k, , drop = FALSE])
+  # matching_rule(relatives = "same_diet", partners = "diet"): the records
+  # each consumer may take from its relatives (those of predators for a
+  # predator, of the other consumers otherwise), and the partners it counts
+  if (!is.null(relatives)) {
+    rows_of <- list(pred = is.na(relatives$rec) | relatives$rec,
+                    other = is.na(relatives$rec) | !relatives$rec)
+  }
+  rel_rows <- function(k) {
+    if (is.null(relatives) || is.na(relatives$node[k])) return(NULL)
+    if (relatives$node[k]) rows_of$pred else rows_of$other
+  }
   # Resolve the nodes in one role: the matrix of their records and, for each
   # node, its level and whether the threshold was met.
   resolve_role <- function(role, partner_mat, modes = rep(rule$mode, n_nodes)) {
     M <- new_mat()
     info <- vector("list", n_nodes)
     for (k in k_seq) {
+      con <- role == "consumer"
       x <- resolve_direct(node_rows[[k]], rx, role, rule, partner_mat, mode = modes[k],
-                          cache = cache)
+                          cache = cache, relative_rows = if (con) rel_rows(k),
+                          partner_keep = if (con && !is.null(partners)) partners$keep[[k]],
+                          partner_need = if (con && !is.null(partners)) partners$need[k])
       M[k, ] <- x$rows
       info[[k]] <- list(level = x$level, met = x$met)
     }

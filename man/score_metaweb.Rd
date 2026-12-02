@@ -12,14 +12,19 @@ score_metaweb(
   uncalibrated = "exclude",
   masses = NULL,
   size_model = NULL,
-  size_weights = NULL
+  size_weights = NULL,
+  profile_strength = 1,
+  size_strength = 1,
+  decay_strength = 1
 )
 }
 \arguments{
 \item{metaweb}{A metaweb from \code{\link[=build_metaweb]{build_metaweb()}}.}
 
 \item{calibration}{A \code{\link[=calibrate_links]{calibrate_links()}} result for the same matching
-rule and registries (a warning is given when the registries differ).}
+rule and registries (a warning is given when the registries differ; a
+bundled calibration of another rule gives way to the bundled one of the
+rule of the metaweb, as in \code{\link[=sample_metawebs]{sample_metawebs()}}).}
 
 \item{observed}{Data frame of observed links with columns \code{resource} and
 \code{consumer} (node identifiers of the metaweb); cannibalistic links are
@@ -41,6 +46,11 @@ nodes, a vector named by \code{node_id} (see \code{\link[=sample_metawebs]{sampl
 \item{size_weights}{With \code{masses}, the weights of the size term:
 \code{"estimated"} by the calibration or \code{"fixed"}; \code{NULL} (default), the
 estimated ones when the calibration has them (see \code{\link[=sample_metawebs]{sample_metawebs()}}).}
+
+\item{profile_strength, size_strength, decay_strength}{Multipliers of the
+coefficient of the diet profile, of the weights of the size term and of
+the slope of the taxonomic decay of the calibration; 1 (default) keeps
+them (see \code{\link[=sample_metawebs]{sample_metawebs()}}).}
 }
 \value{
 An object of class \code{bwebs_web_score}, a list with \code{summary} (one

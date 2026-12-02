@@ -398,6 +398,31 @@ summarize_indicators(fe, indicators = c("mineralization_nitrogen", "n_deficit_ni
   coefficients of the diet profiles grew with Gray and the decay of the
   larger registries depends less on the relatives of the consumer and of
   the resource (sixteenth phase).
+- **Diets of the consumers that are not predators** (since 0.8.0): in
+  the validation webs, left out by system, the defaults
+  give herbivores, detritivores and omnivores three to thirteen times
+  more animal resources than recorded with Gray and Gray + GATEWAy (two
+  to four times with Gray + GloBI), from links inherited at order and
+  class and from the decay (`validate_rule(pairs = TRUE)`;
+  `dev/validation/results.md`, seventeenth phase). Of four new settings
+  of `matching_rule()`, `relatives = "same_diet"`, `partners = "diet"`
+  and `profile_weight = "studies"` do not change those diets, and
+  `profile_resources = "animal"`, the term of the diet profile for the
+  animal resources only, corrects most of the excess and lowers the
+  Brier score of the 13 systems with the three registries (by 0.008 to
+  0.014, in 9 to 11 of them), but raises that of Tuesday Lake (by 0.005
+  to 0.023). None did better with every registry, so the defaults
+  stay those of 0.7.0 and the four are options. The user can also set
+  the strengths of the calibrated effects when drawing the webs:
+  `profile_strength`, `size_strength` and `decay_strength` of
+  `sample_metawebs()` (and `link_probabilities()`, `score_metaweb()`,
+  `check_diets()`) multiply the coefficient of the diet profile, the
+  weights of the size term and the slope of the taxonomic decay of the
+  calibration (1, the default, keeps them). The calibration of Gray +
+  GATEWAy with `profile_resources = "animal"` is bundled
+  (`gray2015_gateway_calibration_animal`); given a bundled calibration of
+  another rule than the metaweb, the functions take the bundled one of its
+  rule, with a message.
 
 Decisions to make for each data set: which studies are used for the
 calibration (`validate_rule(sources = )`) and which of them describe the
@@ -408,7 +433,7 @@ vignette (`vignette("bwebs")`) and the help pages.
 
 ## Status
 
-Version 0.7.0, experimental and not on CRAN.
+Version 0.8.0, experimental and not on CRAN.
 
 - The metaweb engine and the indicators reproduce exactly the code of
   the original analysis (1319 links of a 108-node metaweb; 27 indicators
@@ -525,7 +550,7 @@ Abundances and Body Sizes. R package version 0.7.0.
 <https://github.com/STABLE-uv/bmassa>
 
 Amador Crespo P, Rico A (2026b). *bwebs*: Bayesian Food Webs from
-Compiled Trophic Interactions. R package version 0.7.0.
+Compiled Trophic Interactions. R package version 0.8.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O’Connor MI,

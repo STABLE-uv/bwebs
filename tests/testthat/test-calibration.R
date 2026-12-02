@@ -127,6 +127,40 @@ test_that("validate_rule() leaves out the studies in `exclusions` for their web 
                "train_registries")
 })
 
+test_that("validate_rule(pairs = TRUE) returns every pair evaluated, as counted", {
+  v <- validate_rule(gray2015, sources = c("46", "49", "58"), pairs = TRUE, quiet = TRUE)
+  p <- v$pairs
+  expect_identical(nrow(p), as.integer(sum(v$webs$n_pairs)))
+  expect_identical(sum(p$observed), as.integer(sum(v$webs$n_recorded)))
+  # the inferred links are those of `links`, in the same order
+  cols <- c("study_id", "resource", "consumer", "evidence_class", "observed")
+  r <- p[p$source == "rule", cols]
+  rownames(r) <- NULL
+  expect_identical(r, v$links[cols])
+  # the pairs of the decay add up to its counts
+  d <- p[p$source == "decay", ]
+  d$n <- 1L
+  d$profile_frequency <- profile_bin(d$profile_frequency)
+  keys <- c("study_id", "consumer_level", "resource_level", "generic", "profile_frequency")
+  a <- stats::aggregate(cbind(n, observed) ~ ., d[c(keys, "n", "observed")], sum)
+  b <- stats::aggregate(cbind(pairs, observed) ~ ., v$decay[c(keys, "pairs", "observed")], sum)
+  m <- merge(a, b, by = keys, all = TRUE)
+  expect_identical(m$n, m$pairs)
+  expect_identical(m$observed.x, m$observed.y)
+  expect_true(all(p$resource_type %in% c("animal", "producer", "macrophyte", "microbe",
+                                         "detritus")))
+  expect_true(all(p$consumer_category %in% c("carnivore", "omnivore", "herbivore",
+                                             "detritivore", "herbivore-detritivore")))
+  # nothing else changes, and without pairs there are none
+  v0 <- validate_rule(gray2015, sources = c("46", "49", "58"), quiet = TRUE)
+  expect_null(v0$pairs)
+  expect_identical(v0[setdiff(names(v0), "pairs")], v[setdiff(names(v), "pairs")])
+  # without the decay, the pairs without a link have the source "none"
+  v1 <- validate_rule(gray2015, sources = "46", rule = matching_rule(decay = FALSE),
+                      pairs = TRUE, quiet = TRUE)
+  expect_setequal(unique(v1$pairs$source), c("rule", "none"))
+})
+
 test_that("calibrate_links() validates its input", {
   expect_error(calibrate_links(tiny_registry()), "sources")
   expect_error(calibrate_links(tiny_registry(), sources = "zz"), "not in `registry`")
@@ -213,6 +247,81 @@ test_that("the bundled registry and calibration of GATEWAy have the documented s
   ex <- cal$settings$exclusions
   expect_true(all(ex$study_id %in% gateway$study_id))
   expect_true(all(ex$web %in% cal$webs$study_id))
+})
+
+test_that("the bundled calibration with the profile for animal resources only has the documented structure", {
+  cal <- gray2015_gateway_calibration_animal
+  expect_s3_class(cal, "bwebs_calibration")
+  expect_identical(cal$settings$registries, c("gateway", "gray2015"))
+  rule7 <- matching_rule(profile_resources = "animal")
+  expect_true(rules_compatible(cal$settings$rule, rule7))
+  expect_false(rules_compatible(cal$settings$rule, matching_rule()))
+  # the same validation webs, groups, exclusions and chains as the calibration
+  # of Gray + GATEWAy with the default rule
+  ref <- gray2015_gateway_calibration
+  expect_identical(cal$webs$study_id, ref$webs$study_id)
+  expect_identical(cal$settings$groups, ref$settings$groups)
+  expect_identical(cal$settings$exclusions, ref$settings$exclusions)
+  expect_identical(cal$settings$mcmc, ref$settings$mcmc)
+  expect_true("profile_term" %in% names(cal$counts))
+  expect_true(cal$diagnostics$converged)
+  expect_true(cal$decay$diagnostics$converged)
+  expect_s3_class(cal$size_estimated, "bwebs_calibration")
+  expect_true(cal$size_estimated$diagnostics$converged)
+  expect_true(cal$size_estimated$decay$diagnostics$converged)
+  # it draws the webs of a metaweb built with the same rule
+  reg <- combine_registries(gray2015, gateway)
+  mw7 <- suppressWarnings(build_metaweb(prepare_nodes(example_taxa, rule = rule7), reg))
+  expect_s3_class(sample_metawebs(mw7, cal, n_draws = 3, seed = 1), "bwebs_draws")
+})
+
+test_that("a bundled calibration of another rule gives way to the bundled one of the rule of the metaweb", {
+  reg <- combine_registries(gray2015, gateway)
+  rule7 <- matching_rule(profile_resources = "animal")
+  mw7 <- suppressWarnings(build_metaweb(prepare_nodes(example_taxa, rule = rule7), reg))
+  mw <- suppressWarnings(build_metaweb(prepare_nodes(example_taxa), reg))
+  expect_message(d1 <- sample_metawebs(mw7, gray2015_gateway_calibration, n_draws = 3, seed = 1),
+                 "gray2015_gateway_calibration_animal", class = "bwebs_message_calibration")
+  d2 <- sample_metawebs(mw7, gray2015_gateway_calibration_animal, n_draws = 3, seed = 1)
+  expect_identical(d1$z, d2$z)
+  expect_identical(d1$background$present, d2$background$present)
+  expect_message(p1 <- link_probabilities(mw7, gray2015_gateway_calibration),
+                 class = "bwebs_message_calibration")
+  expect_identical(p1, link_probabilities(mw7, gray2015_gateway_calibration_animal))
+  # the other way round, with masses
+  m <- stats::setNames(rep(1e-6, nrow(mw$nodes)), mw$nodes$node_id)
+  expect_message(p2 <- link_probabilities(mw, gray2015_gateway_calibration_animal, masses = m),
+                 class = "bwebs_message_calibration")
+  expect_identical(p2, link_probabilities(mw, gray2015_gateway_calibration, masses = m))
+  # the same rule: no message
+  expect_no_message(link_probabilities(mw, gray2015_gateway_calibration))
+  # no bundled calibration of Gray alone with that rule: the check of the rules stops
+  mwg <- suppressWarnings(build_metaweb(prepare_nodes(example_taxa, rule = rule7), gray2015))
+  expect_error(sample_metawebs(mwg, gray2015_calibration, n_draws = 2),
+               class = "bwebs_error_input")
+  # a calibration of the user is never replaced
+  own <- gray2015_gateway_calibration
+  own$settings$mcmc$seed <- 1L
+  expect_error(sample_metawebs(mw7, own, n_draws = 2), class = "bwebs_error_input")
+})
+
+test_that("a calibration fitted without manual profiles applies to a metaweb built with them", {
+  mp <- data.frame(taxon = "Tanypodinae", group = "detritivore")
+  expect_true(rules_compatible(matching_rule(manual_profiles = mp), matching_rule()))
+  expect_true(rules_compatible(matching_rule(manual_profiles = mp, profile_resources = "animal"),
+                               gray2015_gateway_calibration_animal$settings$rule))
+  expect_false(rules_compatible(matching_rule(manual_profiles = mp, profile_resources = "animal"),
+                                matching_rule()))
+  reg <- combine_registries(gray2015, gateway)
+  mw <- suppressWarnings(build_metaweb(prepare_nodes(example_taxa,
+                                                     rule = matching_rule(manual_profiles = mp)),
+                                       reg))
+  # the manual profile applies (Tanypodinae is no longer a predator) ...
+  expect_false(mw$nodes$predator[mw$nodes$node_id == "tanypodinae"])
+  # ... and so does the bundled calibration
+  expect_s3_class(sample_metawebs(mw, gray2015_gateway_calibration, n_draws = 2, seed = 1),
+                  "bwebs_draws")
+  expect_no_message(link_probabilities(mw, gray2015_gateway_calibration))
 })
 
 test_that("the bundled comparison of sources has the documented structure", {

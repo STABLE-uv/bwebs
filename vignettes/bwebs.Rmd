@@ -786,6 +786,40 @@ another community better:
 | `size_weights` of `sample_metawebs()`, `link_probabilities()`, `score_metaweb()` and `score_rule()` | estimated, when the calibration has them | `"fixed"` |
 | `size_model` | one curve | curves by kind of predator (`kinds`) |
 | `calc_fluxes(preferences = )` | by the profiles, when there are profiles | `"biomass"`, `"equal"` |
+| `matching_rule(relatives = )` | `"all"` | `"same_diet"` (beyond the genus, relatives of the same diet only) |
+| `matching_rule(partners = )` | `"any"` | `"diet"` (partners of the groups of the diet only) |
+| `matching_rule(profile_weight = )` | `"none"` | `"studies"` (the term of the profile weighted by its studies) |
+| `matching_rule(profile_resources = )` | `"all"` | `"animal"` (the term of the profile for animal resources only; calibration of Gray + GATEWAy bundled, `gray2015_gateway_calibration_animal`) |
+| `profile_strength` of `sample_metawebs()`, `link_probabilities()`, `score_metaweb()` and `check_diets()` | 1 (the coefficient of the calibration) | any multiplier: 0 without the profile, 2 twice as strong |
+| `size_strength` (the same functions, with masses) | 1 (the weights of the calibration) | any multiplier: 0 without the size term |
+| `decay_strength` (the same functions) | 1 (the slope of the calibration) | any multiplier of the slope of the taxonomic decay: 0 flat, 2 twice as steep |
+
+The defaults give the consumers that are not predators (herbivores,
+detritivores and omnivores by their diet profiles) several times more
+animal resources than the validation webs record with Gray and Gray +
+GATEWAy, from the records of relatives inherited at order and class and from
+the decay. `profile_resources = "animal"` corrects most of it in the
+cross-validation, but scores worse on Tuesday Lake; where those consumers
+make up most of the community, it is worth comparing with the default. Its
+calibration with Gray + GATEWAy is bundled, and the metaweb is built with the
+same rule (given `gray2015_gateway_calibration`, the functions that use a
+calibration take this one instead, with a message):
+
+```{r, eval = FALSE}
+rule7 <- matching_rule(profile_resources = "animal")
+mw7 <- build_metaweb(prepare_nodes(example_taxa, rule = rule7), reg)
+draws7 <- sample_metawebs(mw7, gray2015_gateway_calibration_animal, n_draws = 1000)
+```
+
+The strengths do not change the calibration: they multiply its values when
+the webs are drawn, so that the same calibration gives webs whose diets
+follow the profiles more (`profile_strength` above 1), whose links depend
+more or less on the mass ratios (`size_strength`) or whose pairs without an
+inferred link fall faster with the taxonomic distance of their evidence
+(`decay_strength` above 1). The calibrated values are those that predicted
+the validation webs best; other values are for sensitivity analyses or to
+impose what is known of the diets of a community, and also change the number
+of links.
 
 With the rule of the versions before 0.6.0,
 `matching_rule(predator_from = "prey", profile_prior = "none")`, and a
@@ -814,7 +848,7 @@ Abundances and Body Sizes. R package version 0.7.0.
 <https://github.com/STABLE-uv/bmassa>
 
 Amador Crespo P, Rico A (2026b). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.7.0.
+Trophic Interactions. R package version 0.8.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,

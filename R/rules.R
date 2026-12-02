@@ -95,7 +95,9 @@
 #'   profiles (`kappa` of [diet_profiles()]; default 2).
 #' @param manual_profiles With `predator_from = "profile"` or the profiles in
 #'   the probabilities, `NULL` (default) or profiles of the user that replace
-#'   those of the registry (`manual_profiles` of [diet_profiles()]).
+#'   those of the registry (`manual_profiles` of [diet_profiles()]). Like
+#'   `manual_diet`, they describe the community: a calibration fitted without
+#'   them, such as the bundled ones, applies to a metaweb built with them.
 #' @param profile_prior Whether the probability of a link also depends on how
 #'   often the diet profile of the consumer ([diet_profiles()]) records the
 #'   type of its resource (animals, producers, macrophytes, microbes or
@@ -106,6 +108,49 @@
 #'   [calibrate_links()] estimates its coefficients, and [sample_metawebs()],
 #'   [link_probabilities()], [score_rule()] and [score_metaweb()] apply them
 #'   (see Details).
+#' @param relatives Which relatives a consumer takes records from when its
+#'   match goes beyond its genus (its starting level, and the levels it
+#'   climbs to): `"all"` (default) or `"same_diet"`, only those on its side
+#'   of `predator_majority` by their diet profiles ([diet_profiles()]):
+#'   predators take the records of predators and the other consumers those
+#'   of the other consumers, so that a collector-gatherer chironomid does
+#'   not inherit the prey of the predatory chironomids of its family, nor a
+#'   herbivorous beetle those of the predatory beetles of its order. A
+#'   record counts by the profile of the genus of its consumer (or its
+#'   finest rank); records whose consumer has no profile, and consumers
+#'   without a profile, keep every record. The same holds for the diets of
+#'   the relatives that give the evidence of the decay. In the
+#'   cross-validation with 13 systems it scored no better than `"all"` with
+#'   any registry: the calibration gives the pairs it removes about the same
+#'   probability through the decay (`dev/validation/results.md`, seventeenth
+#'   phase).
+#' @param partners Which partners of a consumer count for `min_partners`:
+#'   `"any"` (default), every node it links with; `"diet"`, only the nodes of
+#'   the groups of resources (animals; producers and macrophytes; detritus
+#'   and microbes) that make up at least a third of its diet profile, and it
+#'   needs at most as many as the network has. A herbivore then stops
+#'   climbing when it links with five producers (or with all of them, if the
+#'   network has fewer), and not when it links with five nodes of any type,
+#'   most of them animals inherited from predatory relatives. Consumers
+#'   without a profile count every node. In the cross-validation with 13
+#'   systems it scored no better than `"any"` with any registry.
+#' @param profile_weight With the profiles in the probabilities
+#'   (`profile_prior`), whether the term of the profile weighs the frequency
+#'   of the type of the resource by the evidence behind it: `"none"`
+#'   (default), the frequency alone, so that a type never recorded by the
+#'   two studies of a consumer counts as much against a link as a type never
+#'   recorded by its thirty; `"studies"`, the frequency times the logarithm
+#'   of one plus the number of studies of the profile (see Details). In the
+#'   cross-validation with 13 systems `"studies"` scored better with every
+#'   registry, and on Tuesday Lake with Gray and Gray + GATEWAy but worse
+#'   with Gray + GloBI.
+#' @param profile_resources With the profiles in the probabilities
+#'   (`profile_prior`), which resources the term of the profile applies to:
+#'   `"all"` (default), every resource; `"animal"`, only the animal
+#'   resources, and only in networks with basal resources (producers,
+#'   macrophytes, microbes or detritus), so that the term separates the
+#'   consumers that eat animals from those that do not without changing the
+#'   probabilities of the basal resources (see Details).
 #' @return An object of class `bwebs_rule`: a named list with the arguments
 #'   above, validated.
 #'
@@ -162,6 +207,25 @@
 #' further with Gray + GATEWAy and on Tuesday Lake, but raised it in the
 #' cross-validation with Gray alone. A term in the logarithm of the
 #' frequency, which trusts the frequencies close to 0 more, scored worse.
+#' With `profile_weight = "studies"` the term is \eqn{\beta (f - 1) \log(1 +
+#' n)}{beta (f - 1) log(1 + n)}, with \eqn{n}{n} the number of studies of the
+#' profile (0 for a consumer without a profile, which then gets no term; a
+#' manual profile counts as at least 10 studies): a type never recorded in
+#' the 30 studies of a consumer lowers the logit by \eqn{3.4 \beta}{3.4 beta},
+#' and one never recorded in its 2 studies by \eqn{1.1 \beta}{1.1 beta}.
+#' With `profile_resources = "animal"` the term applies only to the animal
+#' resources of networks with basal resources: the inferred links and pairs
+#' of the decay of the consumers that are not predators towards animals,
+#' which the validation webs with basal resources record a few times in 100,
+#' get much lower probabilities, and the basal resources keep those of their
+#' class or of the decay. In a network of animals only, a consumer eats
+#' animals whatever its profile, and no pair gets the term. In the
+#' cross-validation with 13 systems it corrected most of the excess of
+#' animal resources of the consumers that are not predators (with Gray and
+#' Gray + GATEWAy, several times those recorded with the default), but
+#' scored worse on Tuesday Lake (`dev/validation/results.md`, seventeenth
+#' phase). The calibration of Gray + GATEWAy with this setting is bundled
+#' ([gray2015_gateway_calibration_animal]).
 #'
 #' @references
 #' Gray C, Figueroa DH, Hudson LN, Ma A, Perkins D, Woodward G (2015).
@@ -183,7 +247,8 @@ matching_rule <- function(base_level = "family", climb_max = "class", mode = "cl
                           exceptions = default_exceptions(),
                           manual_diet = character(0), max_iter = 5L, decay = TRUE,
                           predator_from = "profile", profile_kappa = 2, manual_profiles = NULL,
-                          profile_prior = "all") {
+                          profile_prior = "all", relatives = "all", partners = "any",
+                          profile_weight = "none", profile_resources = "all") {
   check_choice(base_level, match_levels)
   check_choice(climb_max, match_levels)
   check_choice(mode, c("climb", "fixed", "ladder"))
@@ -222,6 +287,10 @@ matching_rule <- function(base_level = "family", climb_max = "class", mode = "cl
     manual_profiles <- as_plain_data_frame(manual_profiles)
   }
   check_choice(profile_prior, profile_prior_choices)
+  check_choice(relatives, c("all", "same_diet"))
+  check_choice(partners, c("any", "diet"))
+  check_choice(profile_weight, c("none", "studies"))
+  check_choice(profile_resources, c("all", "animal"))
   rule <- list(
     base_level = base_level, climb_max = climb_max, mode = mode,
     min_partners = as.integer(min_partners), climb_predators = climb_predators,
@@ -231,7 +300,9 @@ matching_rule <- function(base_level = "family", climb_max = "class", mode = "cl
     generic_groups = generic_groups, exceptions = exceptions,
     manual_diet = manual_diet, max_iter = as.integer(max_iter), decay = decay,
     predator_from = predator_from, profile_kappa = profile_kappa,
-    manual_profiles = manual_profiles, profile_prior = profile_prior
+    manual_profiles = manual_profiles, profile_prior = profile_prior,
+    relatives = relatives, partners = partners, profile_weight = profile_weight,
+    profile_resources = profile_resources
   )
   structure(rule, class = "bwebs_rule")
 }
@@ -239,8 +310,12 @@ matching_rule <- function(base_level = "family", climb_max = "class", mode = "cl
 #' @export
 print.bwebs_rule <- function(x, ...) {
   cat("<bwebs_rule>\n")
-  cat(sprintf("  mode: %s; start at %s, climb up to %s; min_partners = %d\n",
-              x$mode, x$base_level, x$climb_max, x$min_partners))
+  cat(sprintf("  mode: %s; start at %s, climb up to %s; min_partners = %d%s\n",
+              x$mode, x$base_level, x$climb_max, x$min_partners,
+              if (identical(x$partners, "diet")) " (nodes of the groups of its diet)" else ""))
+  if (identical(x$relatives, "same_diet")) {
+    cat("  relatives beyond the genus: only those on the same side of predator_majority\n")
+  }
   if (identical(x$predator_from, "profile")) {
     cat(sprintf(paste0("  predators climb as resources: %s (predator if > %s animals in its diet ",
                        "profile, kappa = %s%s; by its prey without a profile)\n"),
@@ -274,6 +349,12 @@ print.bwebs_rule <- function(x, ...) {
                 format(x$profile_kappa),
                 if (is.null(x$manual_profiles)) "" else
                   sprintf(", %d manual profiles", nrow(x$manual_profiles))))
+    if (identical(x$profile_weight, "studies")) {
+      cat("    weighted by log(1 + number of studies of the profile)\n")
+    }
+    if (identical(x$profile_resources, "animal")) {
+      cat("    for the animal resources only, in networks with basal resources\n")
+    }
   }
   invisible(x)
 }

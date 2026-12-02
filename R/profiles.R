@@ -353,6 +353,63 @@ rule_profiles <- function(nodes, registry, rule, warn = TRUE) {
                 root = isTRUE(rule$profile_root))
 }
 
+# Whether the consumer of every record of `registry` is a predator by its own
+# diet profile, for matching_rule(relatives = "same_diet"): the profile in
+# `profiles$taxa` of the finest rank of the consumer (its genus, when it has
+# one) with more than `majority` of animals; NA when that taxon has no
+# profile (its records are all of resources without a type).
+record_predators <- function(registry, profiles, majority) {
+  tx <- profiles$taxa
+  if (is.null(tx) || !nrow(tx) || !nrow(registry)) return(rep(NA, nrow(registry)))
+  tkey <- paste(tx$rank, tolower(tx$taxon), sep = key_sep)
+  unit <- rep(NA_character_, nrow(registry))
+  for (r in rev(rank_cols)) {
+    v <- registry[[paste0("con_", r)]]
+    v[v %in% "0"] <- NA_character_
+    has <- !is.na(v)
+    unit[has] <- paste(r, tolower(v[has]), sep = key_sep)
+  }
+  unname(tx$animal[match(unit, tkey)] > majority)
+}
+
+# Settings of matching_rule(relatives = "same_diet") for the nodes of a
+# network: whether the consumer of each record of `registry` is a predator
+# (`rec`) and whether each node is one (`node`, NA without a profile); NULL
+# with relatives = "all".
+relatives_info <- function(nodes, registry, profiles, rule) {
+  if (!identical(rule$relatives, "same_diet") || is.null(profiles)) return(NULL)
+  m <- match(nodes$node_id, profiles$nodes$node_id)
+  node <- unname(profiles$nodes$animal[m] > rule$predator_majority)
+  node[nodes$role != "consumer"] <- NA
+  list(rec = record_predators(registry, profiles, rule$predator_majority), node = node)
+}
+
+# Settings of matching_rule(partners = "diet") for the nodes of a network:
+# for each consumer with a profile, the nodes of the groups of resources
+# (animal, plant, detritus) with at least a third of its profile, the only
+# ones that count as its partners (`keep`, a logical vector over the nodes;
+# NULL for the others), and how many it needs (`need`): min_partners, or all
+# of them if the network has fewer. NULL with partners = "any".
+partners_info <- function(nodes, profiles, rule) {
+  if (!identical(rule$partners, "diet") || is.null(profiles)) return(NULL)
+  pn <- profiles$nodes
+  m <- match(nodes$node_id, pn$node_id)
+  g <- group_shares(as.matrix(pn[m, diet_types, drop = FALSE]))
+  res_group <- unname(diet_group_of[node_diet_types(nodes)])
+  n <- nrow(nodes)
+  keep <- vector("list", n)
+  need <- rep(rule$min_partners, n)
+  for (k in seq_len(n)) {
+    if (nodes$role[k] != "consumer" || is.na(m[k]) || anyNA(g[k, ])) next
+    groups <- diet_group_names[g[k, ] >= 1 / 3 - 1e-9]
+    kk <- res_group %in% groups & seq_len(n) != k
+    if (!any(kk)) next
+    keep[[k]] <- kk
+    need[k] <- min(rule$min_partners, sum(kk))
+  }
+  list(keep = keep, need = need)
+}
+
 # Predators of the matching from the diet profiles (matching_rule(
 # predator_from = "profile")): consumers with more than predator_majority of
 # animals in their profile; NA for the consumers without a profile (judged
@@ -382,12 +439,73 @@ pair_frequency <- function(profiles, types, resource, consumer) {
   f
 }
 
+# Share of the type of resource of each pair (`types`, by node) in the diet
+# profile of its consumer (`group = TRUE`: the share of its group, animals,
+# plants or detritus), the root profile for consumers without one; NA
+# without profiles.
+pair_share <- function(profiles, types, resource, consumer, group = FALSE) {
+  if (!length(resource)) return(numeric(0))
+  pn <- profiles$nodes
+  if (is.null(pn)) return(rep(NA_real_, length(resource)))
+  S <- as.matrix(pn[diet_types])
+  root <- matrix(profiles$root[diet_types], 1L, dimnames = list(NULL, diet_types))
+  if (group) {
+    S <- group_shares(S)
+    root <- group_shares(root)
+  }
+  ty <- unname(types[resource])
+  col <- if (group) match(diet_group_of[ty], diet_group_names) else match(ty, diet_types)
+  s <- S[cbind(match(consumer, pn$node_id), col)]
+  miss <- is.na(s)
+  if (any(miss)) s[miss] <- root[1L, col[miss]]
+  s
+}
+
 # Covariate of the diet profile in the link probabilities: the frequency
 # relative to 1 (0 for a type recorded in every study, -1 for a type never
-# recorded).
-profile_x <- function(f) {
-  f - 1
+# recorded); with the numbers of studies of the profiles `n`
+# (matching_rule(profile_weight = "studies")), multiplied by log(1 + n), so
+# that a type missing from many studies counts more than one missing from a
+# few, and a consumer without a profile (n = 0) gets no term; with `term`
+# (matching_rule(profile_resources = "animal")), 0 where it is FALSE.
+profile_x <- function(f, n = NULL, term = NULL) {
+  x <- if (is.null(n)) f - 1 else (f - 1) * log1p(n)
+  # matching_rule(profile_resources = "animal"): 0 where the term does not apply
+  if (!is.null(term)) x <- x * term
+  x
 }
+
+# Whether the term of the profile applies to each pair, for
+# matching_rule(profile_resources = "animal"): to the animal resources, in a
+# network with basal resources (`types`, the types of resource of all its
+# nodes, named by node; see node_diet_types()); NULL with "all".
+profile_term_of <- function(rule, types, resource) {
+  if (!by_animals(rule)) return(NULL)
+  basal <- any(types %in% setdiff(diet_types, "animal"))
+  unname(types[resource] %in% "animal") & basal
+}
+
+# Whether a rule applies the term of the profile to the animal resources only.
+by_animals <- function(rule) identical(rule$profile_resources, "animal")
+
+# Number of studies of the diet profile of each consumer, for
+# matching_rule(profile_weight = "studies"): that of the taxon of its
+# profile (0 without one); a manual profile counts as at least
+# `manual_profile_studies` studies.
+pair_studies <- function(profiles, consumer) {
+  pn <- profiles$nodes
+  if (is.null(pn) || !length(consumer)) return(numeric(length(consumer)))
+  m <- match(consumer, pn$node_id)
+  n <- as.numeric(pn$n_studies[m])
+  n[is.na(n)] <- 0
+  man <- !is.na(m) & pn$source[m] %in% "manual"
+  n[man] <- pmax(n[man], manual_profile_studies)
+  n
+}
+manual_profile_studies <- 10
+
+# Whether a rule weighs the term of the profile by the number of studies.
+by_studies <- function(rule) identical(rule$profile_weight, "studies")
 
 # Frequencies rounded to two significant digits, to count the pairs of the
 # validation webs by their frequency (at most a few hundredths on the log
@@ -979,6 +1097,9 @@ print.bwebs_profiles <- function(x, ...) {
 #' @param fluxes `NULL` (default) or the result of [calc_fluxes()] for `x`
 #'   with `link_fluxes = TRUE`, to add the share of the energy that every
 #'   consumer takes from each type of resource.
+#' @param profile_strength,decay_strength With a metaweb, multipliers of the
+#'   coefficient of the diet profile and of the slope of the taxonomic decay
+#'   of the calibration; 1 (default) keeps them (see [sample_metawebs()]).
 #' @param resource_types `NULL` (default) or a vector named by `node_id` with
 #'   the type of resource of nodes (`"animal"`, `"producer"`, `"macrophyte"`,
 #'   `"microbe"` or `"detritus"`), replacing the default: consumers are
@@ -1027,7 +1148,8 @@ print.bwebs_profiles <- function(x, ...) {
 #' ch
 #' ch[, c("node_id", "p_animal", "profile_animal", "inferred_category", "profile_category")]
 check_diets <- function(x, profiles = NULL, calibration = NULL, system = "random",
-                        fluxes = NULL, resource_types = NULL) {
+                        fluxes = NULL, resource_types = NULL, profile_strength = 1,
+                        decay_strength = 1) {
   if (inherits(x, "bwebs_draws")) {
     pairs <- draw_pairs(x)
     nodes <- x$nodes
@@ -1036,7 +1158,7 @@ check_diets <- function(x, profiles = NULL, calibration = NULL, system = "random
     if (is.null(calibration)) {
       abort_input("With a metaweb, give its `calibration` (see link_probabilities()).")
     }
-    pairs <- metaweb_pairs(x, calibration, system)
+    pairs <- metaweb_pairs(x, calibration, system, profile_strength, decay_strength)
     nodes <- x$nodes
     n_draws <- NA_integer_
   } else {
@@ -1186,8 +1308,9 @@ draw_pairs <- function(x) {
 }
 
 # Pairs of a metaweb with their probability (link_probabilities()) and class.
-metaweb_pairs <- function(x, calibration, system) {
-  P <- link_probabilities(x, calibration, system = system)
+metaweb_pairs <- function(x, calibration, system, profile_strength = 1, decay_strength = 1) {
+  P <- link_probabilities(x, calibration, system = system, profile_strength = profile_strength,
+                          decay_strength = decay_strength)
   w <- which(P > 0, arr.ind = TRUE)
   out <- data.frame(resource = rownames(P)[w[, 1]], consumer = colnames(P)[w[, 2]],
                     p = P[w], stringsAsFactors = FALSE)

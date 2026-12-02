@@ -1,3 +1,65 @@
+# bwebs 0.8.0
+
+## New features
+
+* `matching_rule()` has four settings for the diets of the consumers that
+  are not predators, which the models give several times more animal
+  resources than the validation webs record (with Gray and Gray +
+  GATEWAy; `dev/validation/results.md`, seventeenth phase). None is a
+  default, since none scored better with every registry:
+  * `relatives = "same_diet"`: beyond its genus, a consumer takes the
+    records of its relatives on its side of `predator_majority` only, by
+    their diet profiles, in the matching and in the evidence of the decay;
+  * `partners = "diet"`: only the nodes of the groups of resources of its
+    diet count as partners of a consumer for `min_partners`, at most as many
+    as the network has;
+  * `profile_weight = "studies"`: the term of the diet profile in the
+    probabilities weighs the frequency of the type of the resource by the
+    logarithm of one plus the number of studies of the profile, so that a
+    type missing from many studies counts more than one missing from a few;
+  * `profile_resources = "animal"`: the term of the diet profile applies only
+    to the animal resources, in networks with basal resources, so that the
+    animal resources of the consumers that are not predators get much lower
+    probabilities and the basal resources keep those of their class or of
+    the decay. It corrects most of the excess of animal resources in the
+    cross-validation, but scores worse on Tuesday Lake.
+* `gray2015_gateway_calibration_animal`: the Bayesian calibration of Gray +
+  GATEWAy with `matching_rule(profile_resources = "animal")` (the same
+  validation webs, weights by system, body masses and chains as
+  `gray2015_gateway_calibration`; `data-raw/gray2015_gateway_calibration_animal.R`),
+  to use that setting without calibrating. Build the metawebs with the same
+  rule (`prepare_nodes(taxa, rule = matching_rule(profile_resources =
+  "animal"))`).
+* `sample_metawebs()`, `link_probabilities()`, `score_metaweb()` and
+  `check_diets()` replace a bundled calibration fitted with another rule than
+  the metaweb by the bundled calibration of the same registries fitted with
+  the rule of the metaweb, when the package has one, with a message: with a
+  metaweb built with `profile_resources = "animal"`,
+  `gray2015_gateway_calibration` gives way to
+  `gray2015_gateway_calibration_animal`, and the other way round. A
+  calibration fitted by the user is never replaced.
+* A metaweb built with manual profiles (`matching_rule(manual_profiles = )`)
+  can use a calibration fitted without them, such as the bundled ones: the
+  check of the rules ignores the manual profiles, as it ignores the manual
+  diets, since both describe the community.
+* `sample_metawebs()`, `link_probabilities()`, `score_metaweb()` and
+  `check_diets()` take the strengths of the calibrated effects from the
+  user: `profile_strength` multiplies the coefficient of the diet profile,
+  `size_strength` the weights of the size term and `decay_strength` the
+  slope of the taxonomic decay (how fast the probability of the pairs
+  without an inferred link falls with the taxonomic distance of their
+  evidence; the closest pairs keep their probability). The defaults, 1,
+  keep the values of the calibration; 0 removes the profile or the size
+  term, or makes the decay flat. The profile and the size term take one
+  number, or one for the inferred links and one for the pairs of the decay.
+* `validate_rule(pairs = TRUE)` returns every pair evaluated in each
+  validation web (`pairs`), the inferred links and the other pairs, with
+  their evidence, the frequency and share of the type of the resource in the
+  diet profile of the consumer, its diet group and the number of studies of
+  its profile, and whether the web recorded the pair: with the
+  probabilities of a calibration, the expected resources of every consumer
+  by type.
+
 # bwebs 0.7.0
 
 ## Changes that alter results

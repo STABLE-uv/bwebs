@@ -47,6 +47,9 @@ order. The times are those of a laptop with two cores (Ubuntu, R 4.3).
 | 33 | `systems_decay.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> <folder> gray_gateway` (the decay with and without the size of the web, and without the decay) | step 31 | `systems_decay_gray_gateway.rds` | ~30 min |
 | 34 | `systems_priors.R <folder> gray_gateway` (the priors of the calibration, by the modes of the posterior) | step 31 | `systems_priors_gray_gateway.rds` | 1 min |
 | 35 | `data-raw/gray2015_calibration.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder>`, `data-raw/gray2015_gateway_calibration.R` with the same files and `data-raw/gray2015_globi_calibration.R <globi_registry.rds>` with them (the bundled calibrations with the 13 webs of Gray and the Adirondack lakes and Taieri streams of GATEWAy, each system weighing as one web, `validation_systems.R`; version 0.7.0) | steps 28 and 30 | `data/gray2015_calibration.rda`, `data/gray2015_gateway_calibration.rda`, `data/gray2015_globi_calibration.rda` | ~2.7, ~2.8 and ~3.6 h with two cores (`cores = 2`) |
+| 36 | `diet_options.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> <registry> [<variants>] [<folder>] [<part>]`, then `... merge` (the expected and recorded resources of every consumer by type, with the rule of 0.7.0, and the settings `relatives`, `partners` and `profile_weight` of `matching_rule()` with the 13 systems and Tuesday Lake; version 0.8.0; with a folder, the validations, with their pairs, and the calibrations of the 13 systems are kept there for step 37; with the part `types`, the expected and recorded resources by the five types of resource, summarised by `... types`) | step 30 | `diet_options_<registry>[_<part>].rds`, `diet_options.rds`, `diet_types.rds` | ~8–15 min per variant (~30 with Gray + GloBI) |
+| 37 | `profile_forms.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder> <globi_registry.rds> gray_gateway <folder> [<forms>] [<part>]` (forms of the term of the diet profile: the validation of step 36 counted again with other covariates) | step 36 (the validation of the rule of 0.7.0 with its pairs, in the folder) | `profile_forms_gray_gateway.rds` | ~9–12 min per form |
+| 38 | `data-raw/gray2015_gateway_calibration_animal.R <GATEWAy csv> <bodysizes_2008.txt> <cheddar data folder>` (the bundled calibration of Gray + GATEWAy with `matching_rule(profile_resources = "animal")`, with the validation webs, weights and chains of step 35; version 0.8.0) | steps 28 and 30 | `data/gray2015_gateway_calibration_animal.rda` | ~3 h with two cores (`cores = 2`; in parts) |
 
 The validation scripts of steps 4 to 16 fit the free classes of evidence
 (`monotone = FALSE`), the model of those phases; the scripts of `data-raw/`
@@ -74,7 +77,7 @@ coefficients of the size term (`size_model`).
 ## R packages cited
 
 Amador Crespo P, Rico A (2026). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.7.0.
+Trophic Interactions. R package version 0.8.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Bates D, Mächler M, Bolker B, Walker S (2015). Fitting linear mixed-effects

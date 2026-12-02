@@ -14,6 +14,7 @@ validate_rule(
   predation = FALSE,
   masses = NULL,
   weights = NULL,
+  pairs = FALSE,
   quiet = FALSE
 )
 }
@@ -70,6 +71,11 @@ the means of \code{\link[=score_rule]{score_rule()}} and \code{\link[=compare_ru
 one system, such as lakes of the same compilation, do not outweigh the
 other systems.}
 
+\item{pairs}{If \code{TRUE}, also return every pair evaluated in each
+validation web (\code{pairs}), to see which pairs the rule and the decay get
+right or wrong, for example by the diet of the consumer and the type of
+the resource. Default \code{FALSE}.}
+
 \item{quiet}{If \code{FALSE}, report progress with messages.}
 }
 \value{
@@ -80,7 +86,11 @@ An object of class \code{bwebs_validation}, a list with
 \code{observed}; with the profiles in the probabilities, \code{profile_prior} of
 the rule, one row per web, class and \code{profile_frequency}, the frequency
 with which the diet profile of the consumer records the type of the
-resource, rounded to two significant digits; with \code{predation = TRUE},
+resource, rounded to two significant digits, with \code{profile_weight = "studies"} by \code{profile_studies}, the number of studies of that profile,
+and with \code{profile_resources = "animal"} by \code{profile_term}, whether the
+term of the profile applies (animal resources in a web with basal
+resources);
+with \code{predation = TRUE},
 also by \code{predation}, whether the resource is an animal; with \code{masses},
 also by \code{log_mass_ratio}, \eqn{\log_{10}}{log10} of the mass of the consumer over
 that of the resource rounded to one decimal, for the predation pairs
@@ -100,25 +110,50 @@ levels converged, the studies of its group left out to rebuild it
 link as in the \code{edges} of \code{\link[=build_metaweb]{build_metaweb()}}: \code{n_records}, \code{n_sources},
 \code{n_consumer_taxa}, \code{n_resource_taxa}, \code{n_consumer_known},
 \code{n_resource_known}; with the profiles in the probabilities, its
-\code{profile_frequency}; with \code{predation = TRUE}, \code{predation}; with
+\code{profile_frequency} and, with \code{profile_weight = "studies"},
+\code{profile_studies} and with \code{profile_resources = "animal"},
+\code{profile_term}; with \code{predation = TRUE}, \code{predation}; with
 \code{masses}, its \code{log_mass_ratio} and \code{predator}; and whether the web
 recorded it, \code{observed});
 \item \code{decay} (with \code{decay = TRUE} in the rule, otherwise \code{NULL}): the pairs
 without an inferred link of each web by their evidence for the
 taxonomic decay (\code{study_id}, \code{consumer_level}, \code{resource_level},
 \code{generic}; see \code{\link[=matching_rule]{matching_rule()}}; with \code{profile_prior = "all"}, also by
-their \code{profile_frequency}, with \code{predation = TRUE} by \code{predation} and
+their \code{profile_frequency}, \code{profile_studies} and \code{profile_term} as in
+\code{counts}, with
+\code{predation = TRUE} by \code{predation} and
 with \code{masses} by \code{log_mass_ratio} and \code{predator}, as in \code{counts}), with
 the number of \code{pairs}, how many of
 them were \code{observed} (recorded links that the rule missed) and the
 number of nodes of the web (\code{web_nodes});
+\item \code{pairs} (with \code{pairs = TRUE}, otherwise \code{NULL}): one row per pair
+evaluated in each validation web (\code{study_id}, \code{resource}, \code{consumer}),
+the inferred links and the other pairs together: \code{source} (\code{"rule"} for
+an inferred link, \code{"decay"} for a pair of the decay, \code{"none"} for a
+pair without a link when the rule has no decay), the \code{evidence_class}
+of a link or the \code{consumer_level}, \code{resource_level} and \code{generic} of a
+pair of the decay, \code{profile_frequency} (the frequency with which the
+diet profile of the consumer records the type of the resource; \code{NA}
+without diet profiles) and, with \code{profile_weight = "studies"} and
+\code{profile_resources = "animal"}, \code{profile_studies} and \code{profile_term}
+(as in \code{counts}), the share of the type of the
+resource in that profile and that of its group of types (animals,
+plants or detritus: \code{profile_share}, \code{profile_group_share}; \code{NA}
+without diet profiles), with \code{masses} the \code{log_mass_ratio} and
+\code{predator}, the type of the resource (\code{resource_type}: \code{"animal"},
+\code{"producer"}, \code{"macrophyte"}, \code{"microbe"} or \code{"detritus"}, as for
+\code{predation}), the diet group of the profile of the consumer
+(\code{consumer_category}, see \code{\link[=diet_profiles]{diet_profiles()}}; \code{NA} without diet
+profiles) and the number of studies of that profile
+(\code{consumer_studies}), and whether the web recorded the pair
+(\code{observed});
 \item \code{settings}: rule, sources, groups, registries, number of records,
 whether the validation counts \code{predation} and has \code{masses}, and the
 \code{weights} given.
 }
 
-With \code{weights}, \code{webs}, \code{counts} and \code{decay} have a column \code{weight}, the
-weight of the web of each row.
+With \code{weights}, \code{webs}, \code{counts}, \code{decay} and \code{pairs} have a column
+\code{weight}, the weight of the web of each row.
 }
 \description{
 \code{validate_rule()} rebuilds each validation study of the registry from the

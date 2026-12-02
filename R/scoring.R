@@ -496,7 +496,9 @@ print.bwebs_comparison <- function(x, n = 10, ...) {
 #'
 #' @param metaweb A metaweb from [build_metaweb()].
 #' @param calibration A [calibrate_links()] result for the same matching
-#'   rule and registries (a warning is given when the registries differ).
+#'   rule and registries (a warning is given when the registries differ; a
+#'   bundled calibration of another rule gives way to the bundled one of the
+#'   rule of the metaweb, as in [sample_metawebs()]).
 #' @param observed Data frame of observed links with columns `resource` and
 #'   `consumer` (node identifiers of the metaweb); cannibalistic links are
 #'   ignored.
@@ -512,6 +514,10 @@ print.bwebs_comparison <- function(x, n = 10, ...) {
 #' @param size_weights With `masses`, the weights of the size term:
 #'   `"estimated"` by the calibration or `"fixed"`; `NULL` (default), the
 #'   estimated ones when the calibration has them (see [sample_metawebs()]).
+#' @param profile_strength,size_strength,decay_strength Multipliers of the
+#'   coefficient of the diet profile, of the weights of the size term and of
+#'   the slope of the taxonomic decay of the calibration; 1 (default) keeps
+#'   them (see [sample_metawebs()]).
 #'
 #' @return An object of class `bwebs_web_score`, a list with `summary` (one
 #'   row: pairs evaluated, observed, predicted and predicted-and-observed
@@ -553,18 +559,22 @@ print.bwebs_comparison <- function(x, n = 10, ...) {
 #' present <- tuesday_lake_community$node_id[tuesday_lake_community$sample_id == "TL84"]
 #' score_metaweb(mw, gray2015_gateway_calibration, tl84, nodes = present)
 score_metaweb <- function(metaweb, calibration, observed, nodes = NULL, uncalibrated = "exclude",
-                          masses = NULL, size_model = NULL, size_weights = NULL) {
+                          masses = NULL, size_model = NULL, size_weights = NULL,
+                          profile_strength = 1, size_strength = 1, decay_strength = 1) {
   if (!inherits(metaweb, "bwebs_metaweb")) abort_input("`metaweb` must be created with build_metaweb().")
   if (!inherits(calibration, "bwebs_calibration")) {
     abort_input("`calibration` must be created with calibrate_links().")
   }
   if (!is.null(size_weights)) check_choice(size_weights, c("fixed", "estimated"))
+  strengths <- check_strengths(profile_strength, size_strength, decay_strength)
+  calibration <- calibration_of_rule(calibration, metaweb)
   if (!is.null(masses)) {
     calibration <- calibration_for_weights(calibration, size_weights, size_model)
   }
   if (!rules_compatible(metaweb$settings$rule, calibration$settings$rule)) {
     abort_input("The calibration was fitted with a different matching rule from the one that built the metaweb.")
   }
+  calibration <- with_strengths(calibration, strengths)
   warn_registries(metaweb, calibration)
   check_data_frame(observed)
   check_columns(observed, c("resource", "consumer"), arg = "observed")
@@ -590,7 +600,7 @@ score_metaweb <- function(metaweb, calibration, observed, nodes = NULL, uncalibr
                        metaweb$edges$consumer %in% consumers, , drop = FALSE]
   st <- link_status(e, calibration, uncalibrated)
   use_size <- !is.null(masses)
-  sz <- if (use_size) size_setup(metaweb, calibration, masses, size_model)
+  sz <- if (use_size) size_setup(metaweb, calibration, masses, size_model, strengths)
   p <- link_class_probability(calibration, st$class_used, "random",
                               pair_covariates(metaweb, calibration$theta, e,
                                               if (use_size && sz$links) sz, "links"))

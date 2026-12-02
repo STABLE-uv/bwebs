@@ -60,7 +60,8 @@
 #' mw0 <- build_metaweb(nodes0, combine_registries(gray2015, gateway))
 #' sum(link_probabilities(mw0, gray2015_gateway_calibration) > 0)
 link_probabilities <- function(metaweb, calibration, system = "random", uncalibrated = NULL,
-                               masses = NULL, size_model = NULL, size_weights = NULL) {
+                               masses = NULL, size_model = NULL, size_weights = NULL,
+                               profile_strength = 1, size_strength = 1, decay_strength = 1) {
   if (!inherits(metaweb, "bwebs_metaweb")) {
     abort_input("`metaweb` must be created with build_metaweb().")
   }
@@ -74,6 +75,8 @@ link_probabilities <- function(metaweb, calibration, system = "random", uncalibr
   }
   if (!is.null(uncalibrated)) check_choice(uncalibrated, c("exclude", "keep"))
   if (!is.null(size_weights)) check_choice(size_weights, c("fixed", "estimated"))
+  strengths <- check_strengths(profile_strength, size_strength, decay_strength)
+  calibration <- calibration_of_rule(calibration, metaweb)
   if (!is.null(masses)) {
     calibration <- calibration_for_weights(calibration, size_weights, size_model)
   }
@@ -84,6 +87,7 @@ link_probabilities <- function(metaweb, calibration, system = "random", uncalibr
       "(calibrate_links(..., rule = )) first."
     ))
   }
+  calibration <- with_strengths(calibration, strengths)
   warn_registries(metaweb, calibration)
   use_decay <- !is.null(metaweb$decay)
   if (use_decay && is.null(calibration$decay)) {
@@ -97,7 +101,7 @@ link_probabilities <- function(metaweb, calibration, system = "random", uncalibr
   ids <- metaweb$nodes$node_id
   P <- matrix(0, length(ids), length(ids), dimnames = list(resource = ids, consumer = ids))
   use_size <- !is.null(masses)
-  sz <- if (use_size) size_setup(metaweb, calibration, masses, size_model)
+  sz <- if (use_size) size_setup(metaweb, calibration, masses, size_model, strengths)
   e <- metaweb$edges[!metaweb$edges$cannibal, , drop = FALSE]
   if (nrow(e)) {
     st <- link_status(e, calibration, uncalibrated)
@@ -122,14 +126,17 @@ link_probabilities <- function(metaweb, calibration, system = "random", uncalibr
 
 # The size term of link_probabilities() and score_metaweb() for a metaweb,
 # a calibration and one set of masses (a vector named by node_id): the size
-# model (calibration_size_model()), whether the calibration estimated the
+# model (calibration_size_model(), with the fixed weights multiplied by the
+# `strengths` of check_strengths()), whether the calibration estimated the
 # weights of the inferred links (`links`) and of the pairs of the decay
 # (`decay`), the centred effect of the pairs (resource, consumer) for the
 # inferred links or the pairs of the decay (`covariate(resource, consumer,
 # which)`) and, for fixed weights, the probabilities shifted by the weight
 # of the size model (`shift(q, resource, consumer, which)`).
-size_setup <- function(metaweb, calibration, masses, size_model, call = sys.call(-1)) {
-  model <- calibration_size_model(calibration, size_model, call = call)
+size_setup <- function(metaweb, calibration, masses, size_model, strengths = NULL,
+                       call = sys.call(-1)) {
+  model <- size_model_strengths(calibration_size_model(calibration, size_model, call = call),
+                                strengths)
   ids <- metaweb$nodes$node_id
   log_masses <- check_masses(masses, ids)
   animal <- ids[metaweb$nodes$role == "consumer"]

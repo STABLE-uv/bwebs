@@ -10,7 +10,9 @@ check_diets(
   calibration = NULL,
   system = "random",
   fluxes = NULL,
-  resource_types = NULL
+  resource_types = NULL,
+  profile_strength = 1,
+  decay_strength = 1
 )
 }
 \arguments{
@@ -37,6 +39,10 @@ animals, producers are producers or, with the class or phylum of a
 vascular plant, a bryophyte or a charophyte, or a name such as
 "Macrophytes", macrophytes, and detritus is detritus; bacteria and fungi
 (by phylum or name) are microbes.}
+
+\item{profile_strength, decay_strength}{With a metaweb, multipliers of the
+coefficient of the diet profile and of the slope of the taxonomic decay
+of the calibration; 1 (default) keeps them (see \code{\link[=sample_metawebs]{sample_metawebs()}}).}
 }
 \value{
 A data frame of class \code{bwebs_diet_check} with one row per

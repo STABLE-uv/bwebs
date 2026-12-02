@@ -39,7 +39,10 @@
 #'   `cannibal` (logical), `extrapolated` (logical) and, with the profiles in
 #'   the probabilities (`profile_prior` of [matching_rule()]),
 #'   `profile_frequency` (the frequency with which the diet profile of the
-#'   consumer records the type of the resource);
+#'   consumer records the type of the resource) and, with `profile_weight =
+#'   "studies"`, `profile_studies` (the number of studies of that profile)
+#'   and, with `profile_resources = "animal"`, `profile_term` (whether the
+#'   term of the profile applies to the link);
 #' * `nodes`: the nodes with the levels used in each role
 #'   (`resource_level_used`, `consumer_level_used`), whether the evidence
 #'   threshold was met and whether they were treated as predators
@@ -53,9 +56,12 @@
 #'   `resource_level`, `generic`; see [matching_rule()]): every pair whose
 #'   consumer is a consumer node without a manual diet, except cannibalism,
 #'   the links and the pairs removed by `manual_links` (with `profile_prior =
-#'   "all"`, also with their `profile_frequency`);
-#' * `profiles` (with `predator_from = "profile"` or the profiles in the
-#'   probabilities, otherwise `NULL`): the diet profiles of the consumer nodes
+#'   "all"`, also with their `profile_frequency` and, with `profile_weight =
+#'   "studies"`, `profile_studies` and, with `profile_resources = "animal"`,
+#'   `profile_term`);
+#' * `profiles` (with `predator_from = "profile"`, the profiles in the
+#'   probabilities, `relatives = "same_diet"` or `partners = "diet"`,
+#'   otherwise `NULL`): the diet profiles of the consumer nodes
 #'   ([diet_profiles()]);
 #' * `settings`: the rule and the registries used;
 #' * `diagnostics`: nodes left without links (`unlinked`), and whether the
@@ -128,17 +134,28 @@ metaweb_core <- function(nodes, registry, ml, prefilter = "any", decay = FALSE) 
   by_profile <- identical(rule$predator_from, "profile") && rule$mode != "fixed" &&
     !rule$climb_predators
   prior <- profile_prior_of(rule) != "none"
-  prof <- if (by_profile || prior) rule_profiles(nodes, full, rule, warn = prefilter == "any")
+  by_diet <- identical(rule$relatives, "same_diet") || identical(rule$partners, "diet")
+  prof <- if (by_profile || prior || by_diet) {
+    rule_profiles(nodes, full, rule, warn = prefilter == "any")
+  }
   pred <- if (by_profile) profile_predators(nodes, prof, rule)
-  registry <- registry[relevant_rows(registry, nodes, rule, sides = prefilter), , drop = FALSE]
+  rel_full <- relatives_info(nodes, full, prof, rule)
+  keep <- relevant_rows(registry, nodes, rule, sides = prefilter)
+  registry <- registry[keep, , drop = FALSE]
   rx <- registry_index(registry)
-  m <- compute_matching(nodes, rx, rule, predators = pred)
+  rel <- if (!is.null(rel_full)) list(rec = rel_full$rec[keep], node = rel_full$node)
+  m <- compute_matching(nodes, rx, rule, predators = pred, relatives = rel,
+                        partners = partners_info(nodes, prof, rule))
   edges <- build_edges(nodes, registry, rx, m, rule)
   basal_ids <- nodes$node_id[nodes$role %in% c("producer", "detritus")]
   edges <- curate_edges(edges, ml, basal_ids)
   if (prior) {
     edges$profile_frequency <- pair_frequency(prof, node_diet_types(nodes), edges$resource,
                                               edges$consumer)
+    if (by_studies(rule)) edges$profile_studies <- pair_studies(prof, edges$consumer)
+    if (by_animals(rule)) {
+      edges$profile_term <- profile_term_of(rule, node_diet_types(nodes), edges$resource)
+    }
   }
   adj <- edges_to_adjacency(edges, nodes$node_id)
   nodes_out <- as_plain_data_frame(unclass(nodes))
@@ -161,7 +178,8 @@ metaweb_core <- function(nodes, registry, ml, prefilter = "any", decay = FALSE) 
   nodes_out$n_con_downward <- unname(rowSums(m$Cw))
   candidates <- if (decay) {
     decay_candidates(nodes, full, edges, ml, rule,
-                     profiles = if (profile_prior_of(rule) == "all") prof)
+                     profiles = if (profile_prior_of(rule) == "all") prof,
+                     relatives = rel_full)
   }
   structure(
     list(
@@ -350,11 +368,16 @@ curate_edges <- function(edges, ml, basal_ids) {
 # every resource -> consumer pair whose consumer is a consumer node without a
 # manual diet, except cannibalism, the links of the metaweb and the pairs
 # removed by manual links; with the evidence of decay_evidence().
-decay_candidates <- function(nodes, registry, edges, ml, rule, profiles = NULL) {
+decay_candidates <- function(nodes, registry, edges, ml, rule, profiles = NULL,
+                             relatives = NULL) {
   empty <- data.frame(resource = character(), consumer = character(),
                       consumer_level = character(), resource_level = character(),
                       generic = logical(), stringsAsFactors = FALSE)
-  if (!is.null(profiles)) empty$profile_frequency <- numeric()
+  if (!is.null(profiles)) {
+    empty$profile_frequency <- numeric()
+    if (by_studies(rule)) empty$profile_studies <- numeric()
+    if (by_animals(rule)) empty$profile_term <- logical()
+  }
   consumers <- nodes$node_id[nodes$role == "consumer" & !nodes$node_id %in% rule$manual_diet]
   if (!length(consumers)) return(empty)
   pairs <- expand.grid(resource = nodes$node_id, consumer = consumers, stringsAsFactors = FALSE)
@@ -364,11 +387,16 @@ decay_candidates <- function(nodes, registry, edges, ml, rule, profiles = NULL) 
   taken <- c(key(edges$resource, edges$consumer), key(removed$resource, removed$consumer))
   pairs <- pairs[!key(pairs$resource, pairs$consumer) %in% taken, , drop = FALSE]
   if (!nrow(pairs)) return(empty)
-  prof <- decay_profiles(nodes, registry, rule, consumers = unique(pairs$consumer))
+  prof <- decay_profiles(nodes, registry, rule, consumers = unique(pairs$consumer),
+                         relatives = relatives)
   out <- cbind(pairs, decay_evidence(prof, pairs$resource, pairs$consumer))
   if (!is.null(profiles)) {
     out$profile_frequency <- pair_frequency(profiles, node_diet_types(nodes), out$resource,
                                             out$consumer)
+    if (by_studies(rule)) out$profile_studies <- pair_studies(profiles, out$consumer)
+    if (by_animals(rule)) {
+      out$profile_term <- profile_term_of(rule, node_diet_types(nodes), out$resource)
+    }
   }
   out <- out[order(out$consumer, out$resource, method = "radix"), , drop = FALSE]
   rownames(out) <- NULL

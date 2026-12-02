@@ -51,6 +51,16 @@ test_that("pair frequencies take the type of the resource, and the root without 
   expect_identical(nd$level[nd$node_id == "zz"], "none")
   expect_equal(f[4], unname(p$root["f_producer"]))
   expect_identical(profile_x(c(1, 0, 0.5)), c(0, -1, -0.5))
+  # shares of the type and of its group (detritus and microbes; producers and
+  # macrophytes), the root without a profile
+  s <- pair_share(p, types, resource = c("navi", "cpom", "a1", "navi"),
+                  consumer = c("a1", "a1", "b1", "zz"))
+  expect_equal(s[1:3], c(nd$producer[nd$node_id == "a1"], nd$detritus[nd$node_id == "a1"],
+                         nd$animal[nd$node_id == "b1"]))
+  expect_equal(s[4], unname(p$root["producer"]))
+  g <- pair_share(p, types, resource = c("navi", "cpom"), consumer = c("a1", "a1"), group = TRUE)
+  a1 <- nd[nd$node_id == "a1", ]
+  expect_equal(g, c(a1$producer + a1$macrophyte, a1$detritus + a1$microbe))
   expect_identical(profile_bin(c(0.12345, 0.0012345, 1, 0)), c(0.12, 0.0012, 1, 0))
 })
 
@@ -100,6 +110,44 @@ test_that("the metaweb carries the frequencies of the profiles of its pairs", {
                        reg)
   expect_identical(mw1$edges, mw$edges)
   expect_null(mw1$decay$profile_frequency)
+})
+
+test_that("profile_weight = 'studies' weighs the term of the profile by its studies", {
+  expect_equal(profile_x(c(1, 0, 0.5, 0), c(3, 30, 0, 2)), c(0, -log(31), 0, -log(3)))
+  expect_identical(profile_x(c(1, 0)), c(0, -1))
+  p <- diet_profiles(profile_registry(), nodes = prepare_nodes(profile_taxa()), kappa = 2)
+  nd <- p$nodes
+  n <- pair_studies(p, c("a1", "b1", "zz", "absent"))
+  expect_identical(n, c(as.numeric(nd$n_studies[nd$node_id %in% c("a1", "b1")]), 0, 0))
+  expect_true(all(n[1:2] > 0))
+  # a manual profile counts as at least ten studies
+  pm <- suppressWarnings(diet_profiles(profile_registry(), nodes = prepare_nodes(profile_taxa()),
+                                       kappa = 2,
+                                       manual_profiles = data.frame(taxon = "B1",
+                                                                    group = "herbivore")))
+  expect_identical(pair_studies(pm, c("b1", "a1")), c(10, n[1]))
+  # the covariate of the counts
+  X <- count_covariates(data.frame(profile_frequency = c(0.5, 0, 1),
+                                   profile_studies = c(3, 0, 50)))
+  expect_equal(unname(X[, "profile"]), c(-0.5 * log(4), 0, 0))
+  # metawebs: the number of studies of the profile of the consumer of every
+  # link and pair of the decay, only with "studies"
+  reg <- combine_registries(gray2015, gateway)
+  rule <- matching_rule(profile_weight = "studies")
+  mw <- build_metaweb(prepare_nodes(example_taxa, rule = rule), reg)
+  mw0 <- build_metaweb(prepare_nodes(example_taxa, rule = matching_rule()), reg)
+  expect_null(mw0$edges$profile_studies)
+  expect_null(mw0$decay$profile_studies)
+  pn <- mw$profiles$nodes
+  expect_equal(mw$edges$profile_studies, pair_studies(mw$profiles, mw$edges$consumer))
+  expect_equal(mw$decay$profile_studies, pair_studies(mw$profiles, mw$decay$consumer))
+  expect_identical(mw0$edges, mw$edges[names(mw0$edges)])
+  expect_identical(mw0$decay, mw$decay[names(mw0$decay)])
+  # no number of studies without the profiles of the pairs of the decay
+  mw1 <- build_metaweb(prepare_nodes(example_taxa, rule = matching_rule(
+    profile_prior = "links", profile_weight = "studies")), reg)
+  expect_false(is.null(mw1$edges$profile_studies))
+  expect_null(mw1$decay$profile_studies)
 })
 
 test_that("the marginal likelihood with the profile matches numerical integration", {
@@ -235,6 +283,87 @@ test_that("sampling and the link probabilities add the term of the profile", {
   expect_error(link_probabilities(mw0, cal), class = "bwebs_error_input")
 })
 
+test_that("sampling weighs the term of the profile by the studies with profile_weight", {
+  rule <- tiny_rule(decay = TRUE, profile_prior = "all", profile_weight = "studies")
+  mw <- build_metaweb(prepare_nodes(tiny_taxa(), rule = rule), tiny_registry())
+  cal <- profile_calibration(rule)
+  e <- mw$edges[!mw$edges$cannibal, , drop = FALSE]
+  x <- (e$profile_frequency - 1) * log1p(e$profile_studies)
+  alpha <- cal$theta[link_status(e, cal, NULL)$class_used]
+  P <- link_probabilities(mw, cal, system = "average")
+  expect_equal(P[cbind(e$resource, e$consumer)], unname(stats::plogis(alpha + 0.8 * x)))
+  cand <- mw$decay
+  xd <- (cand$profile_frequency - 1) * log1p(cand$profile_studies)
+  eta <- decay_linear(cal$decay$theta, match(cand$consumer_level, decay_consumer_levels),
+                      decay_resource_group(match(cand$resource_level, decay_levels)),
+                      cand$generic, x = xd)
+  expect_equal(P[cbind(cand$resource, cand$consumer)], unname(stats::plogis(eta)))
+  d <- sample_metawebs(mw, cal, n_draws = 3, system = "average", parameter_uncertainty = FALSE,
+                       seed = 1)
+  expect_equal(d$links$p_mean, unname(stats::plogis(alpha + 0.8 * x)))
+  # a calibration of the frequencies alone does not apply, nor the reverse
+  rule0 <- tiny_rule(decay = TRUE, profile_prior = "all")
+  expect_error(link_probabilities(mw, profile_calibration(rule0)), class = "bwebs_error_input")
+  mw0 <- build_metaweb(prepare_nodes(tiny_taxa(), rule = rule0), tiny_registry())
+  expect_error(sample_metawebs(mw0, cal, n_draws = 2), class = "bwebs_error_input")
+})
+
+test_that("profile_resources = 'animal' applies the term to animal resources only", {
+  r <- matching_rule(profile_resources = "animal")
+  expect_identical(matching_rule()$profile_resources, "all")
+  expect_output(print(r), "for the animal resources only, in networks with basal resources")
+  expect_error(matching_rule(profile_resources = "animals"), class = "bwebs_error_input")
+  expect_false(rules_compatible(r, matching_rule()))
+  # without the profiles in the probabilities the setting changes nothing
+  expect_true(rules_compatible(matching_rule(profile_prior = "none", profile_resources = "animal"),
+                               matching_rule(profile_prior = "none")))
+  # the pairs it applies to: animal resources, in networks with basal ones
+  types <- c(alga = "producer", det = "detritus", a = "animal", b = "animal")
+  expect_identical(profile_term_of(r, types, c("alga", "det", "a", "b")),
+                   c(FALSE, FALSE, TRUE, TRUE))
+  expect_identical(profile_term_of(r, types[c("a", "b")], c("a", "b")), c(FALSE, FALSE))
+  expect_null(profile_term_of(matching_rule(), types, "a"))
+  X <- count_covariates(data.frame(profile_frequency = c(0.2, 0.2, 1),
+                                   profile_term = c(TRUE, FALSE, TRUE)))
+  expect_equal(unname(X[, "profile"]), c(-0.8, 0, 0))
+  expect_equal(profile_x(c(0.2, 0.2), c(3, 3), c(TRUE, FALSE)), c(-0.8 * log(4), 0))
+  # metawebs: the column only with "animal", TRUE for the animal resources
+  rule <- tiny_rule(decay = TRUE, profile_prior = "all", profile_resources = "animal")
+  mw <- build_metaweb(prepare_nodes(tiny_taxa(), rule = rule), tiny_registry())
+  ty <- node_diet_types(mw$nodes)
+  expect_identical(mw$edges$profile_term, unname(ty[mw$edges$resource] == "animal"))
+  expect_identical(mw$decay$profile_term, unname(ty[mw$decay$resource] == "animal"))
+  expect_true(any(mw$edges$profile_term) && !all(mw$edges$profile_term))
+  mw0 <- build_metaweb(prepare_nodes(tiny_taxa(), rule = tiny_rule(decay = TRUE,
+                                                                    profile_prior = "all")),
+                       tiny_registry())
+  expect_null(mw0$edges$profile_term)
+  expect_identical(mw0$edges, mw$edges[names(mw0$edges)])
+  # a network of animals only: no pair gets the term
+  animals <- tiny_taxa()
+  animals <- animals[animals$role == "consumer", ]
+  mwa <- build_metaweb(prepare_nodes(animals, rule = rule), tiny_registry())
+  expect_false(any(mwa$edges$profile_term))
+  expect_false(any(mwa$decay$profile_term))
+  # probabilities: the term on the animal resources, none on the basal ones
+  cal <- profile_calibration(rule)
+  e <- mw$edges[!mw$edges$cannibal, , drop = FALSE]
+  x <- (e$profile_frequency - 1) * e$profile_term
+  alpha <- cal$theta[link_status(e, cal, NULL)$class_used]
+  P <- link_probabilities(mw, cal, system = "average")
+  expect_equal(P[cbind(e$resource, e$consumer)], unname(stats::plogis(alpha + 0.8 * x)))
+  cand <- mw$decay
+  xd <- (cand$profile_frequency - 1) * cand$profile_term
+  eta <- decay_linear(cal$decay$theta, match(cand$consumer_level, decay_consumer_levels),
+                      decay_resource_group(match(cand$resource_level, decay_levels)),
+                      cand$generic, x = xd)
+  expect_equal(P[cbind(cand$resource, cand$consumer)], unname(stats::plogis(eta)))
+  d <- sample_metawebs(mw, cal, n_draws = 3, system = "average", parameter_uncertainty = FALSE,
+                       seed = 1)
+  expect_equal(d$links$p_mean, unname(stats::plogis(alpha + 0.8 * x)))
+  expect_error(link_probabilities(mw0, cal), class = "bwebs_error_input")
+})
+
 test_that("calibrate_links() and score_rule() fit the coefficients of the profile", {
   skip_on_cran()
   src <- c("46", "49", "58", "59")
@@ -287,4 +416,63 @@ test_that("calibrate_links() and score_rule() fit the coefficients of the profil
                        parameter_uncertainty = FALSE, seed = 1)
   expect_s3_class(d, "bwebs_draws")
   expect_s3_class(check_diets(d), "bwebs_diet_check")
+})
+
+test_that("validate_rule() counts the studies of the profiles with profile_weight", {
+  skip_on_cran()
+  src <- c("46", "49", "58", "59")
+  v0 <- validate_rule(gray2015, sources = src, rule = matching_rule(), quiet = TRUE)
+  rule <- matching_rule(profile_weight = "studies")
+  v <- validate_rule(gray2015, sources = src, rule = rule, pairs = TRUE, quiet = TRUE)
+  for (x in c("counts", "decay", "links", "pairs")) {
+    expect_true("profile_studies" %in% names(v[[x]]))
+  }
+  expect_false("profile_studies" %in% names(v0$counts))
+  expect_identical(v$webs, v0$webs)
+  # summed over the studies, the counts are those of the frequencies alone
+  a <- stats::aggregate(cbind(predicted, observed) ~ study_id + evidence_class +
+                          profile_frequency, v$counts, sum)
+  m <- merge(a, v0$counts, by = c("study_id", "evidence_class", "profile_frequency"))
+  expect_identical(nrow(m), nrow(v0$counts))
+  expect_equal(m$predicted.x, m$predicted.y)
+  expect_equal(m$observed.x, m$observed.y)
+  # the studies of the links are those of the profiles of their consumers
+  p <- v$pairs
+  l <- p[p$source == "rule", ]
+  expect_equal(v$links$profile_studies, l$profile_studies)
+  expect_equal(p$profile_studies, ifelse(is.na(p$consumer_studies), 0, p$consumer_studies))
+  cal <- calibrate_links(v, method = "ml", quiet = TRUE)
+  expect_true("profile" %in% names(cal$theta))
+  expect_true(all(is.finite(score_rule(v, method = "ml")$webs$brier)))
+  mw <- build_metaweb(prepare_nodes(example_taxa, rule = rule), gray2015)
+  d <- sample_metawebs(mw, cal, n_draws = 3, uncalibrated = "exclude",
+                       parameter_uncertainty = FALSE, seed = 1)
+  expect_s3_class(d, "bwebs_draws")
+})
+
+test_that("validate_rule() counts where the term applies with profile_resources", {
+  skip_on_cran()
+  src <- c("46", "49", "58", "59")
+  v0 <- validate_rule(gray2015, sources = src, rule = matching_rule(), quiet = TRUE)
+  rule <- matching_rule(profile_resources = "animal")
+  v <- validate_rule(gray2015, sources = src, rule = rule, pairs = TRUE, quiet = TRUE)
+  for (x in c("counts", "decay", "links", "pairs")) {
+    expect_true("profile_term" %in% names(v[[x]]))
+  }
+  expect_identical(v$webs, v0$webs)
+  # summed over the column of the term, the counts are those of the default
+  a <- stats::aggregate(cbind(predicted, observed) ~ study_id + evidence_class +
+                          profile_frequency, v$counts, sum)
+  m <- merge(a, v0$counts, by = c("study_id", "evidence_class", "profile_frequency"))
+  expect_identical(nrow(m), nrow(v0$counts))
+  expect_equal(m$predicted.x, m$predicted.y)
+  # the term applies to the animal resources of the webs with basal ones
+  p <- v$pairs
+  basal_web <- p$study_id %in% unique(p$study_id[p$resource_type %in%
+                                                   c("producer", "macrophyte", "microbe",
+                                                     "detritus")])
+  expect_identical(p$profile_term, p$resource_type %in% "animal" & basal_web)
+  cal <- calibrate_links(v, method = "ml", quiet = TRUE)
+  expect_true("profile" %in% names(cal$theta))
+  expect_output(print(cal), "animal resources only")
 })

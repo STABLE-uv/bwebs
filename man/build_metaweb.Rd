@@ -39,7 +39,9 @@ of the resource node whose consumer is a node of the network),
 \code{cannibal} (logical), \code{extrapolated} (logical) and, with the profiles in
 the probabilities (\code{profile_prior} of \code{\link[=matching_rule]{matching_rule()}}),
 \code{profile_frequency} (the frequency with which the diet profile of the
-consumer records the type of the resource);
+consumer records the type of the resource) and, with \code{profile_weight = "studies"}, \code{profile_studies} (the number of studies of that profile)
+and, with \code{profile_resources = "animal"}, \code{profile_term} (whether the
+term of the profile applies to the link);
 \item \code{nodes}: the nodes with the levels used in each role
 (\code{resource_level_used}, \code{consumer_level_used}), whether the evidence
 threshold was met and whether they were treated as predators
@@ -52,9 +54,11 @@ without a link that \code{\link[=sample_metawebs]{sample_metawebs()}} draws with
 the taxonomic decay, with their evidence (\code{consumer_level},
 \code{resource_level}, \code{generic}; see \code{\link[=matching_rule]{matching_rule()}}): every pair whose
 consumer is a consumer node without a manual diet, except cannibalism,
-the links and the pairs removed by \code{manual_links} (with \code{profile_prior = "all"}, also with their \code{profile_frequency});
-\item \code{profiles} (with \code{predator_from = "profile"} or the profiles in the
-probabilities, otherwise \code{NULL}): the diet profiles of the consumer nodes
+the links and the pairs removed by \code{manual_links} (with \code{profile_prior = "all"}, also with their \code{profile_frequency} and, with \code{profile_weight = "studies"}, \code{profile_studies} and, with \code{profile_resources = "animal"},
+\code{profile_term});
+\item \code{profiles} (with \code{predator_from = "profile"}, the profiles in the
+probabilities, \code{relatives = "same_diet"} or \code{partners = "diet"},
+otherwise \code{NULL}): the diet profiles of the consumer nodes
 (\code{\link[=diet_profiles]{diet_profiles()}});
 \item \code{settings}: the rule and the registries used;
 \item \code{diagnostics}: nodes left without links (\code{unlinked}), and whether the

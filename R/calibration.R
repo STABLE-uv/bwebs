@@ -277,7 +277,9 @@
 #' \doi{10.1016/j.fooweb.2015.09.001}
 #'
 #' @seealso [gray2015_gateway_calibration] and [gray2015_calibration] for
-#'   the calibrations of the bundled registries; [sample_metawebs()];
+#'   the calibrations of the bundled registries, and
+#'   [gray2015_gateway_calibration_animal] for that of Gray + GATEWAy with
+#'   `matching_rule(profile_resources = "animal")`; [sample_metawebs()];
 #'   [score_rule()].
 #' @export
 #' @examplesIf interactive()
@@ -481,7 +483,9 @@ web_weights_of <- function(counts, webs) {
 
 # Covariates of the rows of a table of counts (of the classes or of the
 # decay): a matrix with the columns that the counts allow, "profile"
-# (profile_x() of the frequencies, with a column `profile_frequency`),
+# (profile_x() of the frequencies, with a column `profile_frequency`, of the
+# numbers of studies of the profiles, with a column `profile_studies`, and
+# only where the term applies, with a column `profile_term`),
 # "predation" (1 for an animal resource, with a column `predation`) and
 # "size_term" (with a column `log_mass_ratio` and a size model: the effect
 # g(x) of the size term of the mass ratios minus `centre`, by default its
@@ -494,7 +498,10 @@ count_covariates <- function(counts, size_model = NULL, centre = NULL) {
             if (!is.null(counts$predation)) "predation",
             if (!is.null(size_model) && !is.null(counts$log_mass_ratio)) "size_term")
   X <- matrix(0, nrow(counts), length(covs), dimnames = list(NULL, covs))
-  if ("profile" %in% covs) X[, "profile"] <- profile_x(counts$profile_frequency)
+  if ("profile" %in% covs) {
+    X[, "profile"] <- profile_x(counts$profile_frequency, counts$profile_studies,
+                                counts$profile_term)
+  }
   if ("predation" %in% covs) X[, "predation"] <- as.numeric(counts$predation)
   if ("size_term" %in% covs) {
     ok <- !is.na(counts$log_mass_ratio)
@@ -1256,8 +1263,11 @@ print.bwebs_calibration <- function(x, ...) {
   }
   if (!is.null(x$profile)) {
     pd <- if (is.null(d)) NULL else d$effects[d$effects$side == "profile", , drop = FALSE]
-    cat(sprintf(paste0("  diet profiles: coefficient of the frequency %.2f [%.2f, %.2f] ",
+    studies <- by_studies(x$settings$rule)
+    cat(sprintf(paste0("  diet profiles: coefficient of the frequency%s%s %.2f [%.2f, %.2f] ",
                        "for the inferred links%s\n"),
+                if (studies) " (times log(1 + studies))" else "",
+                if (by_animals(x$settings$rule)) " (animal resources only)" else "",
                 x$profile$estimate, x$profile$lower, x$profile$upper,
                 if (is.null(pd) || !nrow(pd)) "" else
                   sprintf(", %.2f [%.2f, %.2f] for the pairs of the decay", pd$estimate,

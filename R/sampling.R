@@ -14,10 +14,16 @@
 #'
 #' @param metaweb A metaweb from [build_metaweb()].
 #' @param calibration A calibration from [calibrate_links()] fitted with the
-#'   same matching rule and registries, such as [gray2015_gateway_calibration]
+#'   same matching rule (its manual diets and manual profiles may differ) and
+#'   registries, such as [gray2015_gateway_calibration]
 #'   for metawebs built with `combine_registries(gray2015, gateway)` or
 #'   [gray2015_calibration] for metawebs built with [gray2015] (a warning is
-#'   given when the registries differ).
+#'   given when the registries differ). A bundled calibration fitted with
+#'   another rule than the metaweb gives way, with a message, to the bundled
+#'   calibration of the same registries fitted with the rule of the metaweb,
+#'   when the package has one (such as [gray2015_gateway_calibration_animal]
+#'   for `matching_rule(profile_resources = "animal")`); a calibration fitted
+#'   by the user is never replaced.
 #' @param n_draws Number of draws (positive whole number).
 #' @param system Effect of the system on the logit scale: `"random"` draws it
 #'   from the distribution of web effects in each draw (an unknown system,
@@ -55,6 +61,22 @@
 #'   0.6.0). `NULL` (default): `"estimated"` when the calibration has them,
 #'   as the bundled calibrations, and `size_model` is not given, otherwise
 #'   `"fixed"`. Not used without `masses`.
+#' @param profile_strength Multiplier of the calibrated coefficient of the
+#'   term of the diet profile (see `profile_prior` in [matching_rule()]): 1
+#'   (default) keeps the value of the calibration, 0 removes the term, 2
+#'   doubles it, so that the types of resource rare in the profile of a
+#'   consumer lose more probability. One number for the inferred links and
+#'   the pairs of the decay, or two, named `links` and `decay`.
+#' @param size_strength With `masses`, multiplier of the weights of the size
+#'   term, estimated by the calibration or fixed (see `size_weights`): 1
+#'   (default) keeps them, 0 removes the term. One number, or two named
+#'   `links` and `decay`.
+#' @param decay_strength Multiplier of the slope of the taxonomic decay, how
+#'   fast the probability of a pair without an inferred link falls with the
+#'   taxonomic distance of its evidence: 1 (default) keeps the steps of the
+#'   calibration, 0 gives every pair the probability of the closest evidence
+#'   and 2 makes the fall twice as steep; the closest pairs keep their
+#'   probability (see Details).
 #' @param seed `NULL` (default) to use the current random number stream, or a
 #'   number. When given, the result is reproducible and the global random
 #'   number stream is restored afterwards.
@@ -120,6 +142,21 @@
 #' calibration; with `"all"`, so does every pair of the decay, with the
 #' coefficient of the decay model (see [matching_rule()]).
 #'
+#' Strengths. The calibration sets the coefficient of the diet profile, the
+#' weights of the size term and the steps of the taxonomic decay, the values
+#' that predicted its validation webs best; `profile_strength`,
+#' `size_strength` and `decay_strength` multiply them (1, the default, keeps
+#' them), for sensitivity analyses or to impose what is known of the diets.
+#' With parameter uncertainty, the parameters of every draw are multiplied.
+#' The other parameters stay as calibrated, so a strength far from 1 also
+#' changes the number of links. In the decay, the effects of the levels of
+#' the consumer and of the resource become \eqn{\eta_0 - \lambda (\eta_0 -
+#' \eta)}{eta0 - lambda (eta0 - eta)}, with \eqn{\eta}{eta} their calibrated
+#' sum, \eqn{\eta_0}{eta0} that of the closest pairs (relatives in the
+#' family of the consumer that eat relatives in the family of the resource)
+#' and \eqn{\lambda}{lambda} `decay_strength`; the generic records, the size
+#' of the web, the diet profile and the size term add their terms as before.
+#'
 #' Predation. With a calibration that estimated the effect of predation
 #' (`predation = TRUE` in [validate_rule()]), the logit of every inferred link
 #' whose resource is an animal (role `"consumer"`) gains its coefficient
@@ -164,9 +201,13 @@
 #' # with body masses (here invented, one per node)
 #' masses <- stats::setNames(10^stats::runif(nrow(nodes), -4, 1), nodes$node_id)
 #' sample_metawebs(mw, gray2015_gateway_calibration, n_draws = 20, masses = masses, seed = 1)
+#' # profiles twice as strong as calibrated and a decay twice as steep
+#' sample_metawebs(mw, gray2015_gateway_calibration, n_draws = 20, profile_strength = 2,
+#'                 decay_strength = 2, seed = 1)
 sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
                             parameter_uncertainty = TRUE, uncalibrated = NULL, masses = NULL,
-                            size_model = NULL, size_weights = NULL, seed = NULL) {
+                            size_model = NULL, size_weights = NULL, profile_strength = 1,
+                            size_strength = 1, decay_strength = 1, seed = NULL) {
   if (!inherits(metaweb, "bwebs_metaweb")) {
     abort_input("`metaweb` must be created with build_metaweb().")
   }
@@ -183,7 +224,9 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
   check_flag(parameter_uncertainty)
   if (!is.null(uncalibrated)) check_choice(uncalibrated, c("exclude", "keep"))
   if (!is.null(size_weights)) check_choice(size_weights, c("fixed", "estimated"))
+  strengths <- check_strengths(profile_strength, size_strength, decay_strength)
   check_number(seed, allow_null = TRUE)
+  calibration <- calibration_of_rule(calibration, metaweb)
   if (!is.null(masses)) {
     calibration <- calibration_for_weights(calibration, size_weights, size_model)
   }
@@ -223,7 +266,7 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
   animal <- metaweb$nodes$node_id[metaweb$nodes$role == "consumer"]
   use_size <- !is.null(masses)
   if (use_size) {
-    size_model <- calibration_size_model(calibration, size_model)
+    size_model <- size_model_strengths(calibration_size_model(calibration, size_model), strengths)
     log_masses <- check_masses(masses, metaweb$nodes$node_id, n_draws)
     kind <- if (!is.null(size_model$kinds)) predator_kind(metaweb$nodes)
     centre <- size_centres(calibration)
@@ -240,6 +283,8 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
   x_pair <- if (use_decay) profile_covariate(metaweb$decay, calibration$decay$theta)
   # predation (an animal resource), for a calibration with its effect
   a_link <- if ("predation" %in% names(theta_hat)) as.numeric(e$resource %in% animal)
+  # the strengths, applied to the parameters of each draw
+  map_links <- strength_map(names(theta_hat), strengths, "links")
   draw <- function() {
     theta <- if (parameter_uncertainty && !is.null(calibration$draws)) {
       idx <- sample.int(nrow(calibration$draws), n_draws, replace = TRUE)
@@ -251,6 +296,7 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
     } else {
       matrix(theta_hat, n_par, n_draws)
     }
+    theta <- map_links %*% theta
     rownames(theta) <- names(theta_hat)
     sigma <- exp(theta[n_par, ])
     u <- if (identical(system, "random")) {
@@ -286,7 +332,7 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
                       size = if (use_size) list(model = size_model, log_masses = log_masses,
                                                 animal = animal, kind = kind,
                                                 centre = centre[["decay"]]),
-                      x = x_pair, animal = animal)
+                      x = x_pair, animal = animal, strengths = strengths)
     }
     list(P = P, u = u, Z = Z, p_mean = p_sum / n_draws, bg = bg)
   }
@@ -325,6 +371,7 @@ sample_metawebs <- function(metaweb, calibration, n_draws, system = "random",
                          uncalibrated = uncalibrated, seed = seed,
                          size_model = if (use_size) size_model,
                          size_weights = if (use_size) size_weights_of(calibration, size_model),
+                         strengths = strengths,
                          rule = metaweb$settings$rule,
                          calibration_sources = calibration$settings$sources)),
     class = "bwebs_draws"
@@ -347,7 +394,7 @@ profile_covariate <- function(x, theta, call = sys.call(-1)) {
       "has no frequencies of the profiles; build it with the rule of the calibration."
     ), call = call)
   }
-  profile_x(x$profile_frequency)
+  profile_x(x$profile_frequency, x$profile_studies, x$profile_term)
 }
 
 # Class whose probability applies to each link of `e` (edges without
@@ -450,9 +497,11 @@ class_rows_probability <- function(calibration, class_used, cov, system = "rando
 # effects (`v`), the pairs present in each draw (`present`, indices of the
 # rows of `cand`), the profile of each pair (`idx`, rows of `P`) and the
 # mean probability of each pair (`p_mean`). With the effect of predation in
-# the model, the pairs whose resource is in `animal` gain it.
+# the model, the pairs whose resource is in `animal` gain it. With
+# `strengths` (check_strengths()), the parameters of each draw are those of
+# strength_map().
 draw_background <- function(cand, dk, n_draws, system, parameter_uncertainty, n_nodes = 50,
-                            size = NULL, x = NULL, animal = NULL) {
+                            size = NULL, x = NULL, animal = NULL, strengths = NULL) {
   K <- length(dk$theta)
   th <- if (parameter_uncertainty && !is.null(dk$draws)) {
     t(dk$draws[sample.int(nrow(dk$draws), n_draws, replace = TRUE), , drop = FALSE])
@@ -463,6 +512,10 @@ draw_background <- function(cand, dk, n_draws, system, parameter_uncertainty, n_
   }
   rownames(th) <- names(dk$theta)
   th[2:9, ] <- pmax(th[2:9, ], 0)
+  if (strengths_apply(strengths)) {
+    th <- strength_map(names(dk$theta), strengths, "decay") %*% th
+    rownames(th) <- names(dk$theta)
+  }
   sigma <- exp(th[K, ])
   v <- if (identical(system, "random")) {
     stats::rnorm(n_draws, 0, sigma)
@@ -540,6 +593,95 @@ calibration_for_weights <- function(calibration, size_weights, size_model = NULL
   calibration
 }
 
+# Strengths of the calibrated effects given by the user (sample_metawebs(),
+# link_probabilities(), score_metaweb(), check_diets()): multipliers of the
+# coefficients of the diet profile and of the weights of the size term (one
+# number for the inferred links and the pairs of the decay, or one for each,
+# named `links` and `decay`) and of the slope of the taxonomic decay (one
+# number); 1 keeps the calibrated value.
+check_strengths <- function(profile_strength = 1, size_strength = 1, decay_strength = 1,
+                            call = sys.call(-1)) {
+  one <- function(x, arg, pair) {
+    ok <- is.numeric(x) && length(x) %in% c(1L, if (pair) 2L) && !anyNA(x) &&
+      all(is.finite(x)) && all(x >= 0) &&
+      (length(x) == 1L || setequal(names(x), c("links", "decay")))
+    if (!ok) {
+      abort_input(sprintf(
+        "`%s` must be a number of 0 or more%s.", arg,
+        if (pair) " or two, named `links` and `decay`" else ""
+      ), call = call)
+    }
+    if (length(x) == 1L) x <- c(links = x[[1L]], decay = x[[1L]])
+    x[c("links", "decay")]
+  }
+  list(profile = one(profile_strength, "profile_strength", TRUE),
+       size = one(size_strength, "size_strength", TRUE),
+       decay = one(decay_strength, "decay_strength", FALSE)[["links"]])
+}
+
+# Whether any strength differs from the calibration.
+strengths_apply <- function(strengths) {
+  !is.null(strengths) && any(c(strengths$profile, strengths$size, strengths$decay) != 1)
+}
+
+# The linear map (a matrix) that applies the strengths to the parameters of
+# a model with the names `nm`: the coefficient of the profile and the weight
+# of the size term multiplied by theirs (`which`: the links or the decay)
+# and, for the decay model, its taxonomic steps by the slope, with the
+# intercept moved so that the closest pairs (relatives in the family of the
+# consumer that eat relatives in the family of the resource) keep their
+# logit.
+strength_map <- function(nm, strengths, which = "links") {
+  A <- diag(length(nm))
+  dimnames(A) <- list(nm, nm)
+  if (is.null(strengths)) return(A)
+  if ("profile" %in% nm) A["profile", "profile"] <- strengths$profile[[which]]
+  if ("size_term" %in% nm) A["size_term", "size_term"] <- strengths$size[[which]]
+  if (which == "decay" && strengths$decay != 1) {
+    steps <- grep("^step_", nm)
+    A[cbind(steps, steps)] <- strengths$decay
+    A["intercept", grep("^step_resource_", nm)] <- 1 - strengths$decay
+  }
+  A
+}
+
+# The calibration with the strengths applied to the estimates, the posterior
+# draws and the covariance of its models (and, with `size_model`, to its
+# fixed weights of the size term), for the probabilities that do not draw
+# the parameters; the probabilities of the profiles of the decay, stored
+# with the calibrated parameters, are dropped.
+with_strengths <- function(calibration, strengths) {
+  if (!strengths_apply(strengths)) return(calibration)
+  map <- function(model, which) {
+    nm <- names(model$theta)
+    A <- strength_map(nm, strengths, which)
+    model$theta <- stats::setNames(drop(A %*% model$theta), nm)
+    if (!is.null(model$draws)) {
+      model$draws <- model$draws %*% t(A)
+      colnames(model$draws) <- nm
+    }
+    if (!is.null(model$vcov)) {
+      model$vcov <- A %*% model$vcov %*% t(A)
+      dimnames(model$vcov) <- list(nm, nm)
+    }
+    model
+  }
+  calibration <- map(calibration, "links")
+  if (!is.null(calibration$decay)) {
+    calibration$decay <- map(calibration$decay, "decay")
+    calibration$decay$probabilities <- NULL
+  }
+  calibration
+}
+
+# The fixed weights of the size term of a size model with the strengths.
+size_model_strengths <- function(model, strengths) {
+  if (is.null(model) || is.null(strengths)) return(model)
+  model$weights[["rule"]] <- model$weights[["rule"]] * strengths$size[["links"]]
+  model$weights[["decay"]] <- model$weights[["decay"]] * strengths$size[["decay"]]
+  model
+}
+
 # Whether the models of a calibration have the weight of the size term.
 estimates_size <- function(calibration) {
   "size_term" %in% names(calibration$theta) ||
@@ -609,14 +751,18 @@ warn_registries <- function(metaweb, calibration, call = sys.call(-1)) {
 }
 
 # Rules that differ only in manual_diet produce the same validation webs (the
-# order of their settings does not matter);
-# the decay does not change the inferred links (whether it is used is
-# checked where it applies).
+# order of their settings does not matter). The manual profiles, like the
+# manual diets, describe the community: a calibration fitted without them
+# applies to the profiles of the user as to those of the registry. The decay
+# does not change the inferred links (whether it is used is checked where it
+# applies).
 rules_compatible <- function(a, b) {
   a <- normalise_rule(a)
   b <- normalise_rule(b)
   a$manual_diet <- character(0)
   b$manual_diet <- character(0)
+  a$manual_profiles <- NULL
+  b$manual_profiles <- NULL
   a$decay <- NULL
   b$decay <- NULL
   by_name <- function(r) unclass(r)[sort(names(r), method = "radix")]
@@ -624,19 +770,77 @@ rules_compatible <- function(a, b) {
 }
 
 # A rule of a version before 0.6.0 (without the settings of the diet
-# profiles) is the same as the default; with predators by their prey and
-# without the profiles in the link probabilities, the settings of the
-# profiles change nothing.
+# profiles) is the same as the default, and so is one before 0.8.0 (without
+# relatives, partners, profile_weight and profile_resources); when no setting
+# uses the diet profiles
+# (predators by their prey, no profiles in the link probabilities, every
+# relative and every partner), the settings of the profiles change nothing.
 normalise_rule <- function(r) {
   if (is.null(r$predator_from)) r$predator_from <- "prey"
   if (is.null(r$profile_kappa)) r$profile_kappa <- 2
   if (!"manual_profiles" %in% names(r)) r["manual_profiles"] <- list(NULL)
+  if (is.null(r$relatives)) r$relatives <- "all"
+  if (is.null(r$partners)) r$partners <- "any"
+  if (is.null(r$profile_weight)) r$profile_weight <- "none"
+  if (is.null(r$profile_resources)) r$profile_resources <- "all"
   r$profile_prior <- profile_prior_of(r)
-  if (identical(r$predator_from, "prey") && r$profile_prior == "none") {
+  # without the profiles in the probabilities, their term has no settings
+  if (r$profile_prior == "none") {
+    r$profile_weight <- "none"
+    r$profile_resources <- "all"
+  }
+  if (identical(r$predator_from, "prey") && r$profile_prior == "none" &&
+      r$relatives == "all" && r$partners == "any") {
     r$profile_kappa <- NULL
     r$manual_profiles <- NULL
   }
   r
+}
+
+# The calibrations bundled with the package (data sets), with their
+# registries.
+bundled_calibrations <- list(
+  gray2015_calibration = "gray2015",
+  gray2015_globi_calibration = c("globi", "gray2015"),
+  gray2015_gateway_calibration = c("gateway", "gray2015"),
+  gray2015_gateway_calibration_animal = c("gateway", "gray2015")
+)
+
+# A bundled calibration, from the lazy data of the package (NULL if missing).
+bundled_calibration <- function(name) {
+  lazy <- getNamespaceInfo(asNamespace("bwebs"), "lazydata")
+  if (!exists(name, envir = lazy, inherits = FALSE)) return(NULL)
+  get(name, envir = lazy, inherits = FALSE)
+}
+
+# When `calibration` is one of the bundled calibrations and was fitted with
+# another rule than the one that built the metaweb, the bundled calibration of
+# the same registries fitted with the rule of the metaweb, if the package has
+# one, with a message (class bwebs_message_calibration); otherwise
+# `calibration` itself, and the check of the rules follows. A calibration
+# fitted by the user is never replaced.
+calibration_of_rule <- function(calibration, metaweb, call = sys.call(-1)) {
+  rule <- metaweb$settings$rule
+  if (is.null(rule) || rules_compatible(rule, calibration$settings$rule)) return(calibration)
+  same_registries <- vapply(bundled_calibrations, setequal, logical(1),
+                            calibration$settings$registries)
+  if (!any(same_registries)) return(calibration)
+  candidates <- lapply(names(bundled_calibrations)[same_registries], bundled_calibration)
+  names(candidates) <- names(bundled_calibrations)[same_registries]
+  candidates <- candidates[!vapply(candidates, is.null, logical(1))]
+  given <- names(candidates)[vapply(candidates, identical, logical(1), calibration)]
+  if (!length(given)) return(calibration)
+  fits <- vapply(candidates, function(k) rules_compatible(rule, k$settings$rule), logical(1))
+  if (!any(fits)) return(calibration)
+  pick <- names(candidates)[fits][1L]
+  message(structure(
+    class = c("bwebs_message_calibration", "bwebs_message", "message", "condition"),
+    list(message = sprintf(paste0("The metaweb was built with another matching rule than `%s`; ",
+                                  "using `%s`, the bundled calibration of the same registries ",
+                                  "fitted with its rule.\n"), given[1L], pick),
+         call = call)
+  ))
+  candidates[[pick]]
 }
 
 #' @export
@@ -668,6 +872,15 @@ print.bwebs_draws <- function(x, ...) {
                 if (varies) "drawn with each draw" else "the same in every draw"))
     cat(sprintf("  size term: weight %s on the inferred links, %s on the pairs of the decay\n",
                 size_weight_label(s, "rule"), size_weight_label(s, "decay")))
+  }
+  if (strengths_apply(s$strengths)) {
+    k <- s$strengths
+    pair <- function(v) {
+      if (v[["links"]] == v[["decay"]]) format(v[["links"]]) else
+        sprintf("%s (links), %s (decay)", format(v[["links"]]), format(v[["decay"]]))
+    }
+    cat(sprintf("  strengths of the calibration: profile x %s, size x %s, slope of the decay x %s\n",
+                pair(k$profile), pair(k$size), format(k$decay)))
   }
   st <- table(x$links$status)
   cat("  links: ", paste(names(st), st, sep = " = ", collapse = ", "), "\n", sep = "")

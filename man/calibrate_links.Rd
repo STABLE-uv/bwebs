@@ -329,6 +329,8 @@ compendia of published interactions. \emph{Food Webs}, 5, 11--20.
 }
 \seealso{
 \link{gray2015_gateway_calibration} and \link{gray2015_calibration} for
-the calibrations of the bundled registries; \code{\link[=sample_metawebs]{sample_metawebs()}};
+the calibrations of the bundled registries, and
+\link{gray2015_gateway_calibration_animal} for that of Gray + GATEWAy with
+\code{matching_rule(profile_resources = "animal")}; \code{\link[=sample_metawebs]{sample_metawebs()}};
 \code{\link[=score_rule]{score_rule()}}.
 }

@@ -478,3 +478,30 @@ NULL
 #' visualisation of ecological communities in R. *Methods in Ecology and
 #' Evolution*, 4(1), 99--104. \doi{10.1111/2041-210X.12005}
 "gray2015_gateway_calibration"
+
+#' Calibration of Gray et al. (2015) and GATEWAy with the diet profile for animal resources only
+#'
+#' The Bayesian calibration of [gray2015_gateway_calibration] (the same
+#' registries, validation webs, exclusions, body masses, weights by system and
+#' chains) with `matching_rule(profile_resources = "animal")`: the term of the
+#' diet profile applies only to the animal resources, and only in networks
+#' with basal resources, so that the animal resources of the consumers that
+#' are not predators by their profiles get much lower probabilities, while
+#' the basal resources keep those of their class or of the decay (version
+#' 0.8.0). In the cross-validation of the 13 systems (maximum likelihood,
+#' weights of the size term estimated), this rule lowered the Brier score of
+#' Gray + GATEWAy by 0.0079 (in 9 of the 13 systems) and gave the
+#' herbivore-detritivores of the validation webs 4.6 times the animal
+#' resources they record, against 11.5 times with the default rule; on
+#' Tuesday Lake it scored worse (0.1334 against 0.1275), since, without its
+#' own records, some of its consumers take the profiles of another diet
+#' (`dev/validation/results.md`, seventeenth phase). Use it with
+#' [sample_metawebs()], [link_probabilities()] or [score_metaweb()] for
+#' metawebs built with that rule from `combine_registries(gray2015, gateway)`
+#' (`prepare_nodes(taxa, rule = matching_rule(profile_resources = "animal"))`).
+#'
+#' @format An object of class `bwebs_calibration` (see [calibrate_links()]),
+#'   with the models fitted with the weights of the size term estimated
+#'   (`size_estimated`), as in [gray2015_gateway_calibration].
+#' @source `data-raw/gray2015_gateway_calibration_animal.R`.
+"gray2015_gateway_calibration_animal"

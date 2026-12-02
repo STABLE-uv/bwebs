@@ -55,6 +55,10 @@
 #'   the means of [score_rule()] and [compare_rules()], so that many webs of
 #'   one system, such as lakes of the same compilation, do not outweigh the
 #'   other systems.
+#' @param pairs If `TRUE`, also return every pair evaluated in each
+#'   validation web (`pairs`), to see which pairs the rule and the decay get
+#'   right or wrong, for example by the diet of the consumer and the type of
+#'   the resource. Default `FALSE`.
 #' @param quiet If `FALSE`, report progress with messages.
 #'
 #' @return An object of class `bwebs_validation`, a list with
@@ -63,7 +67,12 @@
 #'   `observed`; with the profiles in the probabilities, `profile_prior` of
 #'   the rule, one row per web, class and `profile_frequency`, the frequency
 #'   with which the diet profile of the consumer records the type of the
-#'   resource, rounded to two significant digits; with `predation = TRUE`,
+#'   resource, rounded to two significant digits, with `profile_weight =
+#'   "studies"` by `profile_studies`, the number of studies of that profile,
+#'   and with `profile_resources = "animal"` by `profile_term`, whether the
+#'   term of the profile applies (animal resources in a web with basal
+#'   resources);
+#'   with `predation = TRUE`,
 #'   also by `predation`, whether the resource is an animal; with `masses`,
 #'   also by `log_mass_ratio`, \eqn{\log_{10}}{log10} of the mass of the consumer over
 #'   that of the resource rounded to one decimal, for the predation pairs
@@ -83,24 +92,49 @@
 #'   link as in the `edges` of [build_metaweb()]: `n_records`, `n_sources`,
 #'   `n_consumer_taxa`, `n_resource_taxa`, `n_consumer_known`,
 #'   `n_resource_known`; with the profiles in the probabilities, its
-#'   `profile_frequency`; with `predation = TRUE`, `predation`; with
+#'   `profile_frequency` and, with `profile_weight = "studies"`,
+#'   `profile_studies` and with `profile_resources = "animal"`,
+#'   `profile_term`; with `predation = TRUE`, `predation`; with
 #'   `masses`, its `log_mass_ratio` and `predator`; and whether the web
 #'   recorded it, `observed`);
 #' * `decay` (with `decay = TRUE` in the rule, otherwise `NULL`): the pairs
 #'   without an inferred link of each web by their evidence for the
 #'   taxonomic decay (`study_id`, `consumer_level`, `resource_level`,
 #'   `generic`; see [matching_rule()]; with `profile_prior = "all"`, also by
-#'   their `profile_frequency`, with `predation = TRUE` by `predation` and
+#'   their `profile_frequency`, `profile_studies` and `profile_term` as in
+#'   `counts`, with
+#'   `predation = TRUE` by `predation` and
 #'   with `masses` by `log_mass_ratio` and `predator`, as in `counts`), with
 #'   the number of `pairs`, how many of
 #'   them were `observed` (recorded links that the rule missed) and the
 #'   number of nodes of the web (`web_nodes`);
+#' * `pairs` (with `pairs = TRUE`, otherwise `NULL`): one row per pair
+#'   evaluated in each validation web (`study_id`, `resource`, `consumer`),
+#'   the inferred links and the other pairs together: `source` (`"rule"` for
+#'   an inferred link, `"decay"` for a pair of the decay, `"none"` for a
+#'   pair without a link when the rule has no decay), the `evidence_class`
+#'   of a link or the `consumer_level`, `resource_level` and `generic` of a
+#'   pair of the decay, `profile_frequency` (the frequency with which the
+#'   diet profile of the consumer records the type of the resource; `NA`
+#'   without diet profiles) and, with `profile_weight = "studies"` and
+#'   `profile_resources = "animal"`, `profile_studies` and `profile_term`
+#'   (as in `counts`), the share of the type of the
+#'   resource in that profile and that of its group of types (animals,
+#'   plants or detritus: `profile_share`, `profile_group_share`; `NA`
+#'   without diet profiles), with `masses` the `log_mass_ratio` and
+#'   `predator`, the type of the resource (`resource_type`: `"animal"`,
+#'   `"producer"`, `"macrophyte"`, `"microbe"` or `"detritus"`, as for
+#'   `predation`), the diet group of the profile of the consumer
+#'   (`consumer_category`, see [diet_profiles()]; `NA` without diet
+#'   profiles) and the number of studies of that profile
+#'   (`consumer_studies`), and whether the web recorded the pair
+#'   (`observed`);
 #' * `settings`: rule, sources, groups, registries, number of records,
 #'   whether the validation counts `predation` and has `masses`, and the
 #'   `weights` given.
 #'
-#' With `weights`, `webs`, `counts` and `decay` have a column `weight`, the
-#' weight of the web of each row.
+#' With `weights`, `webs`, `counts`, `decay` and `pairs` have a column
+#' `weight`, the weight of the web of each row.
 #'
 #' @details
 #' For the validation web \eqn{w}, the pairs evaluated are the resource
@@ -145,7 +179,7 @@
 #' v
 validate_rule <- function(registry, sources, groups = NULL, rule = matching_rule(),
                           train_registries = NULL, exclusions = NULL, predation = FALSE,
-                          masses = NULL, weights = NULL, quiet = FALSE) {
+                          masses = NULL, weights = NULL, pairs = FALSE, quiet = FALSE) {
   check_registry(registry)
   check_rule(rule)
   if (missing(sources) || !is.character(sources) || length(sources) == 0L || anyNA(sources)) {
@@ -175,6 +209,7 @@ validate_rule <- function(registry, sources, groups = NULL, rule = matching_rule
   check_flag(predation)
   masses <- check_validation_masses(masses)
   wts <- validation_weights(weights, sources, left_out)
+  check_flag(pairs)
   check_flag(quiet)
   rule_cv <- rule
   rule_cv$manual_diet <- character(0)
@@ -182,17 +217,19 @@ validate_rule <- function(registry, sources, groups = NULL, rule = matching_rule
   counts <- vector("list", length(sources))
   links <- vector("list", length(sources))
   decay <- vector("list", length(sources))
+  pair_rows <- vector("list", length(sources))
   for (k in seq_along(sources)) {
     w <- sources[k]
     if (!quiet) message(sprintf("Validation web %s (%d/%d)", w, k, length(sources)))
     extra <- if (is.null(exclusions)) character(0) else exclusions$study_id[exclusions$web == w]
     res <- validate_web(registry, w, rule_cv, exclude = left_out[[k]],
                         train_registries = train_registries, extra = extra,
-                        predation = predation, masses = masses)
+                        predation = predation, masses = masses, keep_pairs = pairs)
     webs[[k]] <- res$web
     counts[[k]] <- res$counts
     links[[k]] <- res$links
     decay[[k]] <- res$decay
+    pair_rows[[k]] <- res$pairs
   }
   webs <- do.call(rbind, webs)
   counts <- do.call(rbind, counts)
@@ -206,13 +243,16 @@ validate_rule <- function(registry, sources, groups = NULL, rule = matching_rule
   } else {
     decay <- NULL
   }
+  pair_rows <- if (pairs) do.call(rbind, pair_rows)
+  if (!is.null(pair_rows)) rownames(pair_rows) <- NULL
   if (!is.null(wts)) {
     webs$weight <- unname(wts[webs$study_id])
     counts$weight <- unname(wts[counts$study_id])
     if (!is.null(decay)) decay$weight <- unname(wts[decay$study_id])
+    if (!is.null(pair_rows)) pair_rows$weight <- unname(wts[pair_rows$study_id])
   }
   structure(
-    list(counts = counts, webs = webs, links = links, decay = decay,
+    list(counts = counts, webs = webs, links = links, decay = decay, pairs = pair_rows,
          settings = list(rule = rule, sources = sources, groups = groups,
                          exclusions = exclusions,
                          registries = sort(train_registries, method = "radix"),
@@ -387,7 +427,8 @@ registry_nodes <- function(registry, study, rule) {
 # Leave one web out: rebuild its metaweb from the rest of the registry and
 # compare the inferred links with the recorded ones.
 validate_web <- function(registry, study, rule, exclude = study, train_registries = NULL,
-                         extra = character(0), predation = FALSE, masses = NULL) {
+                         extra = character(0), predation = FALSE, masses = NULL,
+                         keep_pairs = FALSE) {
   vn <- registry_nodes(registry, study, rule)
   nodes <- vn$nodes
   exclude <- unique(c(study, exclude))
@@ -418,11 +459,15 @@ validate_web <- function(registry, study, rule, exclude = study, train_registrie
   )
   prior <- profile_prior_of(rule) != "none"
   sized <- !is.null(masses)
-  if (prior || predation || sized) {
+  if (prior || predation || sized || keep_pairs) {
     types <- validation_types(nodes, vn$records)
     animal <- names(types)[types == "animal"]
   }
+  studies <- prior && by_studies(rule)
+  animals <- prior && by_animals(rule)
   if (prior) e$profile_frequency <- pair_frequency(mw$profiles, types, e$resource, e$consumer)
+  if (studies) e$profile_studies <- pair_studies(mw$profiles, e$consumer)
+  if (animals) e$profile_term <- profile_term_of(rule, types, e$resource)
   if (predation) e$predation <- e$resource %in% animal
   # mass ratios of the predation pairs, for the size term
   if (sized) {
@@ -435,13 +480,16 @@ validate_web <- function(registry, study, rule, exclude = study, train_registrie
   }
   links <- data.frame(study_id = rep(study, nrow(e)),
                       e[c("resource", "consumer", "evidence_class", link_evidence_columns,
-                          if (prior) "profile_frequency", if (predation) "predation",
+                          if (prior) "profile_frequency", if (studies) "profile_studies",
+                          if (animals) "profile_term", if (predation) "predation",
                           if (sized) c("log_mass_ratio", "predator"), "observed")],
                       stringsAsFactors = FALSE)
   rownames(links) <- NULL
-  covariates <- function(f, pred, mr) {
+  covariates <- function(f, pred, mr, n = NULL, term = NULL) {
     out <- list()
     if (!is.null(f)) out$profile_frequency <- profile_bin(f)
+    if (!is.null(n)) out$profile_studies <- n
+    if (!is.null(term)) out$profile_term <- term
     if (!is.null(pred)) out$predation <- pred
     if (!is.null(mr)) {
       out$log_mass_ratio <- mr$log_mass_ratio
@@ -452,7 +500,9 @@ validate_web <- function(registry, study, rule, exclude = study, train_registrie
   counts <- class_count_table(study, e$evidence_class, e$observed,
                               covariates(if (prior) e$profile_frequency,
                                          if (predation) e$predation,
-                                         if (sized) e[c("log_mass_ratio", "predator")]))
+                                         if (sized) e[c("log_mass_ratio", "predator")],
+                                         if (studies) e$profile_studies,
+                                         if (animals) e$profile_term))
   # evidence of the taxonomic decay for the pairs without an inferred link
   decay <- NULL
   if (isTRUE(rule$decay)) {
@@ -460,15 +510,18 @@ validate_web <- function(registry, study, rule, exclude = study, train_registrie
     pairs <- pairs[pairs$resource != pairs$consumer, , drop = FALSE]
     pairs <- pairs[!key(pairs$resource, pairs$consumer) %in% key(e$resource, e$consumer), ,
                    drop = FALSE]
-    prof <- decay_profiles(nodes, train, rule, consumers = studied_ids)
+    prof <- decay_profiles(nodes, train, rule, consumers = studied_ids,
+                           relatives = relatives_info(nodes, train, mw$profiles, rule))
     ev <- decay_evidence(prof, pairs$resource, pairs$consumer)
     observed <- key(pairs$resource, pairs$consumer) %in% truth
-    f <- if (profile_prior_of(rule) == "all") {
-      pair_frequency(mw$profiles, types, pairs$resource, pairs$consumer)
-    }
+    all_pairs <- profile_prior_of(rule) == "all"
+    f <- if (all_pairs) pair_frequency(mw$profiles, types, pairs$resource, pairs$consumer)
+    n <- if (all_pairs && studies) pair_studies(mw$profiles, pairs$consumer)
+    term <- if (all_pairs && animals) profile_term_of(rule, types, pairs$resource)
     mr <- if (sized) pair_mass_ratio(pairs$resource, pairs$consumer, animal, log_masses, kind)
     decay <- decay_count_table(study, ev, observed,
-                               covariates(f, if (predation) pairs$resource %in% animal, mr))
+                               covariates(f, if (predation) pairs$resource %in% animal, mr, n,
+                                          term))
     decay$web_nodes <- rep(nrow(nodes), nrow(decay))
   }
   if (sized) {
@@ -476,7 +529,70 @@ validate_web <- function(registry, study, rule, exclude = study, train_registrie
       if (is.null(decay) || is.null(decay$log_mass_ratio)) 0L else
         as.integer(sum(decay$pairs[!is.na(decay$log_mass_ratio)]))
   }
-  list(web = web, counts = counts, links = links, decay = decay)
+  pair_rows <- if (keep_pairs) {
+    validation_pairs(study, nodes, studied_ids, e, truth, types, mw$profiles,
+                     if (isTRUE(rule$decay)) prof, if (sized) list(log_masses, kind),
+                     studies = studies, term = if (animals) rule)
+  }
+  list(web = web, counts = counts, links = links, decay = decay, pairs = pair_rows)
+}
+
+# Every pair evaluated in a validation web (see `pairs` of validate_rule()):
+# the inferred links `e` and the other pairs among the nodes, consumers with
+# recorded diet (`studied`) and not cannibalism, with their evidence (with
+# the decay profiles `prof`, the levels of the decay), the frequency of the
+# type of the resource in the profile of the consumer (with `studies`, the
+# number of studies of the profile; with `term`, the rule of
+# profile_resources = "animal", whether the term of the profile applies),
+# the mass ratio (with `size`, the log masses and kinds of predator), the
+# type of the resource, the diet group of the consumer and whether the web
+# recorded the pair (`truth`, keys of the recorded links).
+validation_pairs <- function(study, nodes, studied, e, truth, types, profiles, prof = NULL,
+                             size = NULL, studies = FALSE, term = NULL) {
+  key <- function(r, c) paste(r, c, sep = "\u001f")
+  other <- expand.grid(resource = nodes$node_id, consumer = studied, stringsAsFactors = FALSE)
+  other <- other[other$resource != other$consumer, , drop = FALSE]
+  other <- other[!key(other$resource, other$consumer) %in% key(e$resource, e$consumer), ,
+                 drop = FALSE]
+  n_e <- nrow(e)
+  n_o <- nrow(other)
+  ev <- if (!is.null(prof)) decay_evidence(prof, other$resource, other$consumer)
+  out <- data.frame(
+    study_id = rep(study, n_e + n_o),
+    resource = c(e$resource, other$resource),
+    consumer = c(e$consumer, other$consumer),
+    source = c(rep("rule", n_e), rep(if (is.null(prof)) "none" else "decay", n_o)),
+    evidence_class = c(e$evidence_class, rep(NA_character_, n_o)),
+    consumer_level = c(rep(NA_character_, n_e),
+                       if (is.null(ev)) rep(NA_character_, n_o) else ev$consumer_level),
+    resource_level = c(rep(NA_character_, n_e),
+                       if (is.null(ev)) rep(NA_character_, n_o) else ev$resource_level),
+    generic = c(rep(NA, n_e), if (is.null(ev)) rep(NA, n_o) else ev$generic),
+    stringsAsFactors = FALSE
+  )
+  pn <- profiles$nodes
+  out$profile_frequency <- if (is.null(pn)) {
+    rep(NA_real_, nrow(out))
+  } else {
+    pair_frequency(profiles, types, out$resource, out$consumer)
+  }
+  if (studies) out$profile_studies <- pair_studies(profiles, out$consumer)
+  if (!is.null(term)) out$profile_term <- profile_term_of(term, types, out$resource)
+  out$profile_share <- pair_share(profiles, types, out$resource, out$consumer)
+  out$profile_group_share <- pair_share(profiles, types, out$resource, out$consumer,
+                                        group = TRUE)
+  if (!is.null(size)) {
+    animal <- names(types)[types == "animal"]
+    mr <- pair_mass_ratio(out$resource, out$consumer, animal, size[[1]], size[[2]])
+    out$log_mass_ratio <- mr$log_mass_ratio
+    out$predator <- mr$predator
+  }
+  out$resource_type <- unname(types[out$resource])
+  m <- if (is.null(pn)) rep(NA_integer_, nrow(out)) else match(out$consumer, pn$node_id)
+  out$consumer_category <- if (is.null(pn)) NA_character_ else pn$category[m]
+  out$consumer_studies <- if (is.null(pn)) NA_real_ else pn$n_studies[m]
+  out$observed <- key(out$resource, out$consumer) %in% truth
+  out
 }
 
 # Columns of the edges with the amount of evidence of each link (see

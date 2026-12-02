@@ -15,7 +15,7 @@
 #'
 #' @references
 #' Amador Crespo P, Rico A (2026) *bwebs*: Bayesian Food Webs from Compiled
-#' Trophic Interactions. R package version 0.7.0.
+#' Trophic Interactions. R package version 0.8.0.
 #' <https://github.com/STABLE-uv/bwebs>
 #'
 #' Barnes AD, Jochum M, Lefcheck JS, Eisenhauer N, Scherber C, O'Connor MI,

@@ -23,7 +23,11 @@ matching_rule(
   predator_from = "profile",
   profile_kappa = 2,
   manual_profiles = NULL,
-  profile_prior = "all"
+  profile_prior = "all",
+  relatives = "all",
+  partners = "any",
+  profile_weight = "none",
+  profile_resources = "all"
 )
 }
 \arguments{
@@ -111,7 +115,9 @@ profiles (\code{kappa} of \code{\link[=diet_profiles]{diet_profiles()}}; default
 
 \item{manual_profiles}{With \code{predator_from = "profile"} or the profiles in
 the probabilities, \code{NULL} (default) or profiles of the user that replace
-those of the registry (\code{manual_profiles} of \code{\link[=diet_profiles]{diet_profiles()}}).}
+those of the registry (\code{manual_profiles} of \code{\link[=diet_profiles]{diet_profiles()}}). Like
+\code{manual_diet}, they describe the community: a calibration fitted without
+them, such as the bundled ones, applies to a metaweb built with them.}
 
 \item{profile_prior}{Whether the probability of a link also depends on how
 often the diet profile of the consumer (\code{\link[=diet_profiles]{diet_profiles()}}) records the
@@ -123,6 +129,53 @@ decay; \code{"links"} only to the inferred links; \code{"none"} (the default bef
 \code{\link[=calibrate_links]{calibrate_links()}} estimates its coefficients, and \code{\link[=sample_metawebs]{sample_metawebs()}},
 \code{\link[=link_probabilities]{link_probabilities()}}, \code{\link[=score_rule]{score_rule()}} and \code{\link[=score_metaweb]{score_metaweb()}} apply them
 (see Details).}
+
+\item{relatives}{Which relatives a consumer takes records from when its
+match goes beyond its genus (its starting level, and the levels it
+climbs to): \code{"all"} (default) or \code{"same_diet"}, only those on its side
+of \code{predator_majority} by their diet profiles (\code{\link[=diet_profiles]{diet_profiles()}}):
+predators take the records of predators and the other consumers those
+of the other consumers, so that a collector-gatherer chironomid does
+not inherit the prey of the predatory chironomids of its family, nor a
+herbivorous beetle those of the predatory beetles of its order. A
+record counts by the profile of the genus of its consumer (or its
+finest rank); records whose consumer has no profile, and consumers
+without a profile, keep every record. The same holds for the diets of
+the relatives that give the evidence of the decay. In the
+cross-validation with 13 systems it scored no better than \code{"all"} with
+any registry: the calibration gives the pairs it removes about the same
+probability through the decay (\code{dev/validation/results.md}, seventeenth
+phase).}
+
+\item{partners}{Which partners of a consumer count for \code{min_partners}:
+\code{"any"} (default), every node it links with; \code{"diet"}, only the nodes of
+the groups of resources (animals; producers and macrophytes; detritus
+and microbes) that make up at least a third of its diet profile, and it
+needs at most as many as the network has. A herbivore then stops
+climbing when it links with five producers (or with all of them, if the
+network has fewer), and not when it links with five nodes of any type,
+most of them animals inherited from predatory relatives. Consumers
+without a profile count every node. In the cross-validation with 13
+systems it scored no better than \code{"any"} with any registry.}
+
+\item{profile_weight}{With the profiles in the probabilities
+(\code{profile_prior}), whether the term of the profile weighs the frequency
+of the type of the resource by the evidence behind it: \code{"none"}
+(default), the frequency alone, so that a type never recorded by the
+two studies of a consumer counts as much against a link as a type never
+recorded by its thirty; \code{"studies"}, the frequency times the logarithm
+of one plus the number of studies of the profile (see Details). In the
+cross-validation with 13 systems \code{"studies"} scored better with every
+registry, and on Tuesday Lake with Gray and Gray + GATEWAy but worse
+with Gray + GloBI.}
+
+\item{profile_resources}{With the profiles in the probabilities
+(\code{profile_prior}), which resources the term of the profile applies to:
+\code{"all"} (default), every resource; \code{"animal"}, only the animal
+resources, and only in networks with basal resources (producers,
+macrophytes, microbes or detritus), so that the term separates the
+consumers that eat animals from those that do not without changing the
+probabilities of the basal resources (see Details).}
 }
 \value{
 An object of class \code{bwebs_rule}: a named list with the arguments
@@ -209,6 +262,25 @@ Gray and with Gray + GATEWAy; that of the pairs of the decay lowered it
 further with Gray + GATEWAy and on Tuesday Lake, but raised it in the
 cross-validation with Gray alone. A term in the logarithm of the
 frequency, which trusts the frequencies close to 0 more, scored worse.
+With \code{profile_weight = "studies"} the term is \eqn{\beta (f - 1) \log(1 +
+n)}{beta (f - 1) log(1 + n)}, with \eqn{n}{n} the number of studies of the
+profile (0 for a consumer without a profile, which then gets no term; a
+manual profile counts as at least 10 studies): a type never recorded in
+the 30 studies of a consumer lowers the logit by \eqn{3.4 \beta}{3.4 beta},
+and one never recorded in its 2 studies by \eqn{1.1 \beta}{1.1 beta}.
+With \code{profile_resources = "animal"} the term applies only to the animal
+resources of networks with basal resources: the inferred links and pairs
+of the decay of the consumers that are not predators towards animals,
+which the validation webs with basal resources record a few times in 100,
+get much lower probabilities, and the basal resources keep those of their
+class or of the decay. In a network of animals only, a consumer eats
+animals whatever its profile, and no pair gets the term. In the
+cross-validation with 13 systems it corrected most of the excess of
+animal resources of the consumers that are not predators (with Gray and
+Gray + GATEWAy, several times those recorded with the default), but
+scored worse on Tuesday Lake (\code{dev/validation/results.md}, seventeenth
+phase). The calibration of Gray + GATEWAy with this setting is bundled
+(\link{gray2015_gateway_calibration_animal}).
 }
 \examples{
 matching_rule()

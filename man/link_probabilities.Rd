@@ -11,17 +11,26 @@ link_probabilities(
   uncalibrated = NULL,
   masses = NULL,
   size_model = NULL,
-  size_weights = NULL
+  size_weights = NULL,
+  profile_strength = 1,
+  size_strength = 1,
+  decay_strength = 1
 )
 }
 \arguments{
 \item{metaweb}{A metaweb from \code{\link[=build_metaweb]{build_metaweb()}}.}
 
 \item{calibration}{A calibration from \code{\link[=calibrate_links]{calibrate_links()}} fitted with the
-same matching rule and registries, such as \link{gray2015_gateway_calibration}
+same matching rule (its manual diets and manual profiles may differ) and
+registries, such as \link{gray2015_gateway_calibration}
 for metawebs built with \code{combine_registries(gray2015, gateway)} or
 \link{gray2015_calibration} for metawebs built with \link{gray2015} (a warning is
-given when the registries differ).}
+given when the registries differ). A bundled calibration fitted with
+another rule than the metaweb gives way, with a message, to the bundled
+calibration of the same registries fitted with the rule of the metaweb,
+when the package has one (such as \link{gray2015_gateway_calibration_animal}
+for \code{matching_rule(profile_resources = "animal")}); a calibration fitted
+by the user is never replaced.}
 
 \item{system}{Effect of the system: \code{"random"} (default) gives the
 probability in a new system, averaged over the distribution of system
@@ -52,6 +61,25 @@ models of the calibration without the size term (the default before
 0.6.0). \code{NULL} (default): \code{"estimated"} when the calibration has them,
 as the bundled calibrations, and \code{size_model} is not given, otherwise
 \code{"fixed"}. Not used without \code{masses}.}
+
+\item{profile_strength}{Multiplier of the calibrated coefficient of the
+term of the diet profile (see \code{profile_prior} in \code{\link[=matching_rule]{matching_rule()}}): 1
+(default) keeps the value of the calibration, 0 removes the term, 2
+doubles it, so that the types of resource rare in the profile of a
+consumer lose more probability. One number for the inferred links and
+the pairs of the decay, or two, named \code{links} and \code{decay}.}
+
+\item{size_strength}{With \code{masses}, multiplier of the weights of the size
+term, estimated by the calibration or fixed (see \code{size_weights}): 1
+(default) keeps them, 0 removes the term. One number, or two named
+\code{links} and \code{decay}.}
+
+\item{decay_strength}{Multiplier of the slope of the taxonomic decay, how
+fast the probability of a pair without an inferred link falls with the
+taxonomic distance of its evidence: 1 (default) keeps the steps of the
+calibration, 0 gives every pair the probability of the closest evidence
+and 2 makes the fall twice as steep; the closest pairs keep their
+probability (see Details).}
 }
 \value{
 A numeric matrix resource (rows) x consumer (columns) named by

@@ -153,7 +153,10 @@ size_shift_rows <- function(q, x, kind, weight, model) {
 size_weight_label <- function(settings, which) {
   w <- settings$size_weights[[which]]
   if (is.null(w)) w <- settings$size_model$weights[[which]]
-  if (is.character(w)) "estimated by the calibration" else sprintf("%.2g", w)
+  if (!is.character(w)) return(sprintf("%.2g", w))
+  k <- settings$strengths$size[[if (which == "rule") "links" else "decay"]]
+  if (is.null(k) || k == 1) "estimated by the calibration" else
+    sprintf("estimated by the calibration, x %s", format(k))
 }
 
 # Body masses of the taxa of validation webs (`masses` of validate_rule()): a

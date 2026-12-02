@@ -40,11 +40,13 @@ dev/validation/*
 !dev/validation/decay_role.R
 !dev/validation/decay_web_size.R
 !dev/validation/defaults_validation.R
+!dev/validation/diet_options.R
 !dev/validation/evidence_amount.R
 !dev/validation/example_system.R
 !dev/validation/gateway_external.R
 !dev/validation/predators_profile.R
 !dev/validation/profile_fluxes_tuesday.R
+!dev/validation/profile_forms.R
 !dev/validation/profile_prior.R
 !dev/validation/profile_prior_tuesday.R
 !dev/validation/scoring_sensitivity.R

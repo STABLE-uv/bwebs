@@ -1777,6 +1777,284 @@ records the type of the resource in every study) and coefficients, with
   links, 1.24, 1.20 and 0.73; for the pairs of the decay, 0.11, 0.18 and
   0.22).
 
+## Seventeenth phase: the diets of the consumers that are not predators (version 0.8.0; `dev/validation/diet_options.R`, `profile_forms.R`)
+
+The setup of the fifteenth phase (`systems_setup.R`): the 13 systems left
+out one at a time, each weighing as one web, maximum likelihood, the models
+fitted without the size term and with its weights estimated, and Tuesday
+Lake as the final test with the models of the 13 systems. The question is
+whether the models give the consumers that are not predators more animal
+resources than the validation webs record. `validate_rule(pairs = TRUE)`
+keeps every pair of every web, so that the probability of each pair, with
+the models of its fold, can be added up by consumer and type of resource.
+Consumers are grouped by their diet profile (κ = 2, from the registries
+without the left-out system; see `diet_profiles()`); a consumer weighs as
+its web, and the numbers are means over consumers.
+
+### The check (`diet_options.R`, variant `default`)
+
+Expected and recorded resources per consumer with the rule of 0.7.0 (13
+systems, size term estimated; expected / recorded, and their ratio):
+
+| Diet group | Resources | Gray | Gray + GATEWAy | Gray + GloBI |
+|---|---|---:|---:|---:|
+| Carnivore | animals | 22.6 / 12.9 (1.8) | 24.2 / 13.6 (1.8) | 30.9 / 14.9 (2.1) |
+| Omnivore | animals | 18.6 / 2.3 (8.2) | 18.9 / 3.5 (5.3) | 25.5 / 14.9 (1.7) |
+| Herbivore | animals | 15.5 / 3.2 (4.9) | 12.3 / 3.8 (3.2) | 8.6 / 2.2 (3.8) |
+| Herbivore-detritivore | animals | 10.6 / 0.8 (12.7) | 8.3 / 0.7 (11.5) | 7.5 / 3.7 (2.0) |
+| Detritivore | animals | – | 2.4 / 0.6 (3.8) | 4.9 / 5.7 (0.9) |
+| Carnivore | basal | 6.6 / 14.6 (0.5) | 6.2 / 14.3 (0.4) | 1.4 / 4.0 (0.4) |
+| Omnivore | basal | 18.2 / 37.9 (0.5) | 22.2 / 42.0 (0.5) | 15.5 / 23.6 (0.7) |
+| Herbivore | basal | 20.9 / 37.6 (0.6) | 28.5 / 42.0 (0.7) | 33.9 / 46.4 (0.7) |
+| Herbivore-detritivore | basal | 21.1 / 44.2 (0.5) | 23.4 / 39.7 (0.6) | 18.8 / 23.0 (0.8) |
+
+With Gray and Gray + GATEWAy the models expect three to thirteen times more
+animal resources than recorded for the consumers that are not predators, and
+about half of their basal resources; with Gray + GloBI, whose profiles rest
+on many more studies, the excess is two to four times. Where the expected
+animal resources of the consumers that are not predators come from (their
+probability and how often the pairs were recorded):
+
+| Origin | Gray | Gray + GATEWAy | Gray + GloBI |
+|---|---|---|---|
+| Inferred, genus or finer | 11% (0.45; 0.13) | 11% (0.48; 0.18) | 48% (0.37; 0.19) |
+| Inferred, family | 17% (0.35; 0.046) | 21% (0.34; 0.064) | 33% (0.22; 0.088) |
+| Inferred, order or class | 34% (0.26; 0.020) | 39% (0.27; 0.019) | 12% (0.21; 0.068) |
+| Decay | 39% (0.16; 0.013) | 28% (0.095; 0.013) | 7% (0.027; 0.014) |
+| Total, expected over recorded | 9.0 | 6.7 | 2.2 |
+
+The links inferred at order or class and the pairs of the decay are recorded
+1 to 2 times in 100, and get probabilities of 0.1 to 0.27. The term of the
+profile, β (f − 1) with the frequency f with which the studies of the
+consumer record the type of the resource, does not separate them: within the
+herbivore-detritivores of Gray + GATEWAy, the inferred links to animals are
+recorded 1.4, 0.3, 4.5 and 3.1 times in 100 for f up to 0.1, 0.1–0.3,
+0.3–0.5 and 0.5–0.7. On Tuesday Lake the same holds for its herbivores with
+Gray + GATEWAy (2.7 expected animal resources against 0.3 recorded).
+
+### Three options of the rule (`diet_options.R`)
+
+* `relatives = "same_diet"`: beyond its genus, a consumer takes the records
+  of its relatives on its side of `predator_majority` only (by the profile
+  of the genus of the consumer of each record), so that a
+  collector-gatherer chironomid does not inherit the prey of the predatory
+  chironomids of its family. The same holds for the decay.
+* `partners = "diet"`: only the nodes of the groups of resources of its
+  diet (those with a third of its profile or more) count as partners of a
+  consumer, at most as many as the network has.
+* `profile_weight = "studies"`: the term of the profile becomes β (f − 1)
+  log(1 + n), with n the number of studies of the profile of the consumer,
+  so that a type of resource missing from many studies counts more than one
+  missing from a few, and a consumer without a profile gets no term.
+
+Difference in the Brier score with the rule of 0.7.0 (13 systems, size term
+estimated; paired by system, with its standard error, and systems better /
+worse) and Tuesday Lake (mean of the two years; 0.7.0: 0.1386 with Gray,
+0.1275 with Gray + GATEWAy, 0.1415 with Gray + GloBI):
+
+| Variant | Gray | Gray + GATEWAy | Gray + GloBI | Tuesday Lake: Gray | Gray + GATEWAy | Gray + GloBI |
+|---|---|---|---|---:|---:|---:|
+| `relatives = "same_diet"` | +0.0004 (0.0023; 7 / 6) | +0.0035 (0.0024; 6 / 7) | +0.0004 (0.0006; 4 / 9) | 0.1440 | 0.1225 | 0.1416 |
+| `partners = "diet"` | +0.0002 (0.0002; 6 / 7) | +0.0003 (0.0002; 4 / 9) | +0.0003 (0.0003; 7 / 6) | 0.1383 | 0.1277 | 0.1471 |
+| `profile_weight = "studies"` | −0.0005 (0.0010; 7 / 6) | −0.0017 (0.0009; 10 / 3) | −0.0053 (0.0040; 7 / 6) | 0.1353 | 0.1228 | 0.1489 |
+| `same_diet` and `studies` | −0.0015 (0.0024; 9 / 4) | −0.0008 (0.0023; 8 / 5) | −0.0048 (0.0040; 8 / 5) | 0.1457 | 0.1178 | 0.1492 |
+| `same_diet` and `diet` | +0.0004 (0.0021; 6 / 7) | +0.0039 (0.0025; 6 / 7) | – | 0.1432 | 0.1233 | – |
+| The three | −0.0016 (0.0024; 8 / 5) | −0.0005 (0.0023; 8 / 5) | – | 0.1448 | 0.1179 | – |
+
+None of them changes the diets of the table above: the ratio of the
+animal resources of the herbivore-detritivores stays between 12.5 and 13.5
+with Gray, 11.3 and 11.9 with Gray + GATEWAy and 2.0 and 2.3 with Gray +
+GloBI, and that of their basal resources between 0.47 and 0.50, 0.57 and
+0.59, and 0.82 and 0.84. `relatives = "same_diet"`
+removes many inferred links to animals (37% of those of the consumers that
+are not predators with Gray, from 14,447 to 9,127, of which 435 and 364 were
+recorded), but the consumers that lose records climb further and those
+pairs go to the decay, and the calibration, fitted again, gives them back
+about the same probability (with Gray, 2,524 animal resources expected
+against 2,440). `partners = "diet"` removes 4% of the inferred links, and 4% of those
+recorded. The term weighted
+by the studies lowers the mean score of the 13 systems with every registry
+(by 0.0005 to 0.0053; in 10 of the 13 systems with Gray + GATEWAy, in 7
+with the others) and that of Tuesday Lake with Gray and Gray + GATEWAy (by
+0.003 and 0.005), but raises that of Tuesday Lake with Gray + GloBI (by
+0.007), as do the partners by the diet (by 0.006).
+
+### Forms of the term of the profile (`profile_forms.R`)
+
+The validation of the rule of 0.7.0 counted again with other covariates of
+the profile, with Gray + GATEWAy. Brier score with the size term estimated
+(difference with the term of 0.7.0 paired by system; mean difference in the
+8 systems whose webs have basal resources and in the 5 whose webs are only
+animals: 11, 15, 46, 47 and 59), Tuesday Lake, and the ratios of the
+herbivore-detritivores (expected over recorded):
+
+| Form | 13 systems | Basal webs | Animal webs | Adirondack | Taieri | Tuesday Lake | Herb.-detr., animals | Herb.-detr., basal |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| β (f − 1), every resource (0.7.0) | 0.1892 | – | – | 0.149 | 0.136 | 0.1275 | 11.5 | 0.59 |
+| β (f − 1), animal resources only | −0.0047 (0.0075; 7 / 6) | −0.0119 | +0.0069 | 0.138 | 0.146 | 0.1376 | 1.95 | 0.73 |
+| The same, in webs with basal resources only | −0.0079 (0.0076; 9 / 4) | −0.0189 | +0.0096 | 0.135 | 0.132 | 0.1334 | 4.6 | 0.67 |
+| β (s − 1), s the share of animals relative to the types of the web, animal resources only | −0.0063 (0.0080; 9 / 4) | −0.0169 | +0.0107 | 0.141 | 0.132 | 0.1567 | 4.5 | 0.68 |
+| β (s − 1), animal resources only | −0.0020 (0.0103; 7 / 6) | −0.0074 | +0.0067 | 0.144 | 0.155 | – | 1.88 | 0.78 |
+| β<sub>a</sub> (f − 1) for animals, β<sub>b</sub> (f − 1) for basal resources | +0.0008 (0.0099; 8 / 5) | −0.0064 | +0.0124 | 0.143 | 0.171 | – | 2.2 | 0.75 |
+| β (s − 1), every resource (shares) | +0.0155 (0.0042; 4 / 9) | +0.0154 | +0.0155 | 0.145 | 0.157 | – | 15.3 | 0.60 |
+| β (f − 1) log(1 + n), animal resources only | −0.0041 (0.0070; 7 / 6) | −0.0104 | +0.0061 | 0.138 | 0.146 | – | 3.4 | 0.71 |
+
+A term for the animal resources only corrects the diets of the consumers
+that are not predators in the cross-validation (the coefficients grow from
+0.9 and 1.9 to 6–14 for the links and the decay) and improves the webs with
+basal resources, but makes the webs of animals worse, where those
+consumers eat animals because there is nothing else in the web, and Tuesday
+Lake worse by 0.006 to 0.03: without the term, the basal resources of the
+carnivores and omnivores, which most webs record rarely, get more
+probability. The validation webs disagree on both. The inferred links of
+carnivores to basal resources are recorded 2 times in 100 in the Taieri
+streams, 15 in web 13, 36 in the Adirondack lakes, 46 in web 50, and 72 and
+95 in webs 27 and 23, whose consumers almost all eat their algae; the
+inferred links of the consumers that are not predators to animals, 0 to 3
+times in 100 in the webs with basal resources but 23 (14) and 49 (8), 6 to
+82 times in the webs of animals, and every time in the Adirondack lakes
+(160 links of two fish, *Luxilus cornutus* and *Semotilus corporalis*,
+omnivores by their profiles). Two coefficients, one for each kind of
+resource, are worse: the pooled webs give the basal resources a negative
+coefficient, which the Taieri streams and Tuesday Lake do not follow.
+
+### The term for animal resources as an option (`matching_rule(profile_resources = "animal")`)
+
+The form with the best scores of the table above, the term of the profile
+for animal resources in webs with basal resources, is the setting
+`profile_resources = "animal"` (decision of the maintainer: an option, not
+the default). Validated with `diet_options.R` (variant `animal`; with Gray +
+GATEWAy it gives the scores of `profile_forms.R` to the last digit):
+
+| Registries | 13 systems | Adirondack | Taieri | Tuesday Lake | Herb.-detr., animals | Omnivores, animals | Herb.-detr., basal |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Gray | −0.0121 (0.0074; 9 / 4) | 0.137 (0.144) | 0.127 (0.134) | 0.1434 (0.1386) | 4.7 (12.7) | 6.3 (8.2) | 0.57 (0.48) |
+| Gray + GATEWAy | −0.0079 (0.0076; 9 / 4) | 0.136 (0.149) | 0.132 (0.136) | 0.1334 (0.1275) | 4.6 (11.5) | 4.4 (5.3) | 0.67 (0.59) |
+| Gray + GloBI | −0.0144 (0.0126; 11 / 2) | 0.154 (0.141) | 0.131 (0.137) | 0.1642 (0.1415) | 2.1 (2.0) | 1.9 (1.7) | 0.92 (0.82) |
+
+(the rule of 0.7.0 in brackets; size term estimated; the ratios are
+expected over recorded resources per consumer). The score of the 13
+systems improves with every registry, in 9 to 11 of them, and that of
+Tuesday Lake gets worse with every registry, by 0.023 with Gray + GloBI.
+Without its own records, some consumers of Tuesday Lake have the profiles
+of other diets: with Gray + GATEWAy the mudminnow *Umbra limi*, a
+detritivore by its only study, eats 12 animals there, and the term gives
+them almost no probability; *Daphnia*, herbivores in 10 and 32 studies, eat
+3 each. With Gray + GloBI the ratios of the consumers that are not
+predators were already close to 2 and barely change, and the basal
+resources of the carnivores, with the term only for animals, go from 0.35
+to 1.3 times those recorded.
+
+### The bundled calibration, and the resources by type (`data-raw/gray2015_gateway_calibration_animal.R`; `diet_options.R`, part `types`)
+
+At the request of the maintainer (2026-12-02), the calibration of Gray +
+GATEWAy with `profile_resources = "animal"` is bundled
+(`gray2015_gateway_calibration_animal`): the validation webs, exclusions,
+body masses, weights by system and chains of `gray2015_gateway_calibration`,
+with that rule. Its chains converged (maximum R-hat 1.003, minimum
+effective sample size 4979 for the classes and 5354 for the decay). The
+coefficient of the profile, now for the animal resources only, is 9.44
+[8.86, 10.04] for the inferred links and 7.62 [6.95, 8.36] for the pairs of
+the decay (maximum likelihood with the same validation: 9.85 and 8.13; with
+the rule of 0.7.0, 1.24 and 1.74 for every resource). With the term taking
+over the animal resources of the consumers that are not predators, the
+links inferred at order and class lose less against those inferred at
+family (logit −0.34 and −0.36 against −0.33, instead of −0.63 and −0.64
+against −0.39), and the decay depends more on how close the resource is to
+the recorded diet (resource related at family, order and class: 0.92, 0.61
+and 0.41, instead of 0.67, 0.08 and 0.03). The weights of the size term
+estimated with the masses of the validation webs are 1.03 [0.88, 1.19] for
+the inferred links and 0.35 [0.22, 0.49] for the pairs of the decay (1.20
+and 0.18 with the rule of 0.7.0). About 3 hours with two cores, in parts.
+
+By system, the cross-validation of the 13 systems with Gray + GATEWAy
+(Brier score; maximum likelihood, size term estimated; the webs 11, 15, 46,
+47 and 59 have no basal resources, so the term does not apply there):
+
+| System | Rule of 0.7.0 | `"animal"` | Difference |
+|---|---:|---:|---:|
+| 11 | 0.2378 | 0.2207 | −0.0170 |
+| 15 | 0.1919 | 0.2076 | +0.0156 |
+| 23 | 0.1761 | 0.1971 | +0.0210 |
+| 27 | 0.2386 | 0.2029 | −0.0356 |
+| 46 | 0.2368 | 0.2435 | +0.0067 |
+| 47 | 0.1562 | 0.2139 | +0.0577 |
+| 49 | 0.1612 | 0.1265 | −0.0347 |
+| 58 | 0.1753 | 0.1389 | −0.0364 |
+| 59 | 0.2680 | 0.2530 | −0.0150 |
+| 63 | 0.1860 | 0.1682 | −0.0178 |
+| 13 + 50 | 0.1473 | 0.1176 | −0.0297 |
+| Adirondack | 0.1492 | 0.1355 | −0.0138 |
+| Taieri | 0.1358 | 0.1319 | −0.0038 |
+| Mean | 0.1892 | 0.1813 | −0.0079 (0.0076) |
+
+The same cross-validation with the five types of resource
+(`diet_options.R` with the part `types`, summarised by `diet_options.R
+types` in `diet_types.rds`), resources per consumer, recorded / expected
+with the rule of 0.7.0 / expected with `"animal"` (the consumers with pairs
+of each type; herbivores and detritivores are few, about 10 and 5 consumers
+by the weights of the systems):
+
+| Diet group | Animals | Producers | Macrophytes | Microbes | Detritus |
+|---|---|---|---|---|---|
+| Carnivore | 13.6 / 24.2 / 25.9 | 15.7 / 6.8 / 12.9 | 0.02 / 0.09 / 0.30 | 0.88 / 0.11 / 0.39 | 0.33 / 0.22 / 0.36 |
+| Omnivore | 3.5 / 18.8 / 15.5 | 42.3 / 22.5 / 29.1 | 0.57 / 0.10 / 0.33 | 1.44 / 0.12 / 0.38 | 0.66 / 0.34 / 0.45 |
+| Herbivore-detritivore | 0.72 / 8.3 / 3.3 | 39.6 / 23.5 / 26.6 | 0.33 / 0.15 / 0.38 | 1.48 / 0.16 / 0.39 | 0.78 / 0.41 / 0.47 |
+| Herbivore | 3.8 / 12.3 / 18.8 | 48.7 / 33.3 / 34.5 | – | 1.0 / 0.11 / 0.39 | 0.80 / 0.35 / 0.45 |
+| Detritivore | 0.64 / 2.4 / 0.001 | 7.8 / 2.5 / 6.2 | 0 / 0.06 / 0.21 | – | 0.27 / 0.42 / 0.47 |
+
+By system, per consumer (recorded / rule of 0.7.0 / `"animal"`):
+
+| System | Carnivores, basal resources | Herbivores, detritivores and omnivores, animal resources |
+|---|---|---|
+| 11 | – | 11.8 / 5.7 / 10.4 |
+| 15 | – | 8.0 / 14.0 / 19.5 |
+| 23 | 42.0 / 11.7 / 34.3 | 1.4 / 4.5 / 0.18 |
+| 27 | 41.8 / 13.1 / 18.7 | 0.04 / 11.7 / 2.6 |
+| 46 | – | 13.5 / 10.3 / 12.0 |
+| 47 | – | 6.8 / 42.6 / 62.7 |
+| 49 | 0 / 0.35 / 0.49 | 1.75 / 4.7 / 1.7 |
+| 58 | – | 0.27 / 2.6 / 0.02 |
+| 59 | – | 11.7 / 7.9 / 12.7 |
+| 63 | 10.0 / 1.8 / 5.9 | 0.43 / 3.4 / 0.11 |
+| 13 + 50 | 9.5 / 4.9 / 8.1 | 0.06 / 7.6 / 0.46 |
+| Adirondack | 3.9 / 1.6 / 5.4 | 1.47 / 1.67 / 0.49 |
+| Taieri | 0.33 / 10.6 / 17.9 | 0.90 / 9.0 / 0.24 |
+
+Without the term on the basal resources, the carnivores get more algae and
+detritus: on average still fewer than recorded (11.8 basal resources per
+carnivore against 6.2 with the rule of 0.7.0 and 14.3 recorded; producers
+12.9, 6.8 and 15.7; detritus 0.36, 0.22 and 0.33), and closer to them in the
+webs where carnivores eat many (23, 27, 63, 13 + 50); but more than recorded
+where they eat few: in the Taieri streams, whose carnivores record 0.3 basal
+resources each, from 10.6 to 17.9, and in the Adirondack lakes from 1.6 to
+5.4 against 3.9. The other consumers of the webs with basal resources lose
+most of their animal resources, below those recorded in several systems
+(Adirondack 0.49 against 1.47, Taieri 0.24 against 0.90, web 23 0.18 against
+1.4; detritivores 0.001 against 0.64), while in the webs of animals only,
+without the term, they gain them (47: 62.7 against 42.6 and 6.8 recorded),
+which is where the score gets worse (15, 46, 47; and 23).
+
+### Summary
+
+The models of 0.7.0 give the consumers that are not predators several times
+more animal resources than the validation webs record, from links inferred
+at order and class and from the decay, with Gray and Gray + GATEWAy; with
+Gray + GloBI, much less. Taking the records of relatives of the same diet
+and counting the partners by the groups of the diet do not change it,
+because the calibration redistributes the probability. Weighting the term
+of the profile by the studies scores better in the cross-validation with
+every registry but worse on Tuesday Lake with Gray + GloBI, and does not
+change it either: none of the three does better than the rule of 0.7.0
+with every registry. The term of the profile for the animal resources alone
+(`profile_resources = "animal"`) corrects most of it and lowers the score of
+the 13 systems with every registry (by 0.008 to 0.014), but raises that of
+Tuesday Lake (by 0.005 to 0.023), where some consumers have the profiles of
+other diets; and the validation webs record the basal resources of
+carnivores and the animal resources of the other consumers in very
+different proportions. The defaults of 0.7.0 stay (decision of the
+maintainer), and the four settings are options.
+
 ## Sampling
 
 | Check | Result |
@@ -1805,7 +2083,7 @@ project, which is not distributed.
 ## R packages cited
 
 Amador Crespo P, Rico A (2026). *bwebs*: Bayesian Food Webs from Compiled
-Trophic Interactions. R package version 0.7.0.
+Trophic Interactions. R package version 0.8.0.
 <https://github.com/STABLE-uv/bwebs>
 
 Bates D, Mächler M, Bolker B, Walker S (2015). Fitting linear mixed-effects
